@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Malayalam Trivia Arena</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0f19; --card: #141b2d; --card2: #1c2541; --accent: #f59e0b;
+    --blue: #3b82f6; --green: #10b981; --red: #ef4444; --purple: #8b5cf6;
+    --text: #f8fafc; --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+  .hidden { display: none !important; }
+  button {
+    cursor: pointer; border: none; border-radius: 10px; padding: 9px 14px;
+    font-weight: 700; font-size: 0.9rem; transition: transform .08s, opacity .15s;
+  }
+  button:active { transform: scale(0.96); }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #111; }
+  .btn-blue { background: var(--blue); color: #fff; }
+  .btn-green { background: var(--green); color: #052e16; }
+  .btn-red { background: var(--red); color: #fff; }
+  .btn-purple { background: var(--purple); color: #fff; }
+  .btn-ghost { background: var(--card2); color: var(--text); border: 1px solid #334155; }
+  input, select {
+    background: #0f172a; color: var(--text); border: 1px solid #334155;
+    border-radius: 8px; padding: 9px 12px; font-size: 0.92rem; width: 100%;
+  }
+
+  /* LANDING */
+  #landing {
+    max-width: 560px; margin: 8vh auto; background: var(--card);
+    padding: 30px; border-radius: 18px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,.5); border: 1px solid #1e293b;
+  }
+  #landing h1 { margin: 0 0 8px; font-size: 2rem; color: var(--accent); }
+  #landing p { color: var(--muted); margin-bottom: 22px; }
+  .role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .role-btn { padding: 18px 12px; font-size: 1rem; }
+
+  /* TV LAYOUT */
+  #hostView { display: grid; grid-template-columns: 1fr 320px; min-height: 100vh; }
+  .host-main { padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; }
+  .host-side {
+    background: var(--card); border-left: 1px solid #1e293b;
+    padding: 16px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .topbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; background: var(--card); padding: 10px 14px; border-radius: 12px; border: 1px solid #1e293b;
+  }
+  .room-badge {
+    background: #1e293b; border: 1px solid var(--accent); color: var(--accent);
+    padding: 4px 11px; border-radius: 8px; font-weight: 800; letter-spacing: 2px;
+  }
+
+  /* PURE TV MODE (Hides all setup/host controls on TV) */
+  body.pure-tv .setup-only { display: none !important; }
+  body.pure-tv .stage { border-color: #26324d; padding: 34px; }
+  body.pure-tv .q-text { font-size: 2.35rem; }
+  body.pure-tv .opt-card { font-size: 1.4rem; padding: 18px 22px; }
+  #exitPureBtn {
+    position: fixed; bottom: 10px; left: 10px; z-index: 60;
+    opacity: 0.18; font-size: 0.75rem; padding: 6px 10px;
+  }
+  #exitPureBtn:hover { opacity: 1; }
+
+  .stage {
+    flex: 1; background: var(--card); border-radius: 16px; padding: 24px;
+    border: 1px solid #1e293b; display: flex; flex-direction: column; gap: 18px; position: relative;
+  }
+  .round-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .pill {
+    display: inline-block; padding: 5px 14px; border-radius: 999px;
+    font-size: 0.85rem; font-weight: 800; text-transform: uppercase; background: var(--card2); color: var(--accent);
+  }
+  .timer-box {
+    font-size: 2.4rem; font-weight: 900; min-width: 88px; text-align: center;
+    padding: 6px 14px; border-radius: 12px; background: #0f172a; border: 2px solid #334155;
+  }
+  .timer-danger { border-color: var(--red); color: var(--red); animation: pulse .5s infinite; }
+  @keyframes pulse { 50% { transform: scale(1.07); } }
+  @keyframes popIn { from { opacity: 0; transform: scale(0.92); } to { opacity: 1; transform: scale(1); } }
+  @keyframes flashGreen { 0%,100% { background: var(--bg); } 40% { background: #064e3b; } }
+  @keyframes flashRed { 0%,100% { background: var(--bg); } 40% { background: #7f1d1d; } }
+  .flash-ok { animation: flashGreen .9s ease; }
+  .flash-no { animation: flashRed .9s ease; }
+
+  .q-text { font-size: 1.95rem; font-weight: 700; line-height: 1.35; }
+  .media-box { text-align: center; }
+  .media-box img, .media-box video { max-height: 360px; max-width: 100%; border-radius: 12px; border: 1px solid #334155; }
+  .media-box audio { width: 100%; max-width: 480px; }
+  .opts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .opt-card {
+    background: var(--card2); padding: 15px 18px; border-radius: 12px;
+    font-size: 1.2rem; font-weight: 600; border: 2px solid #334155;
+  }
+  .opt-correct { border-color: var(--green); background: rgba(16,185,129,.22); }
+  .active-banner {
+    background: rgba(59,130,246,.2); border: 1px solid var(--blue);
+    padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 1.15rem;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+
+  /* SCOREBOARD & QR */
+  .lb-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: var(--card2); padding: 10px 12px; border-radius: 10px; margin-bottom: 7px;
+    border-left: 4px solid var(--accent); transition: transform .35s ease, background .3s;
+  }
+  .lb-item.active-turn { border-left-color: var(--blue); background: #1e3a5f; }
+  .lb-score { font-size: 1.25rem; font-weight: 900; color: var(--accent); }
+  .status-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .dot-on { background: var(--green); } .dot-off { background: var(--red); }
+  .qr-card { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 10px; text-align: center; }
+  #qrBox { display: inline-block; background: #fff; padding: 7px; border-radius: 8px; margin: 5px 0; }
+  .sub-row { display: flex; justify-content: space-between; align-items: center; background: #0f172a; padding: 8px 10px; border-radius: 8px; margin-top: 6px; font-size: .88rem; }
+
+  /* OVERLAYS */
+  .overlay-bg {
+    position: fixed; inset: 0; background: rgba(6,10,20,.92);
+    display: flex; align-items: center; justify-content: center; padding: 18px; z-index: 120;
+  }
+  .reveal-card {
+    background: var(--card); border: 2px solid var(--accent); border-radius: 20px;
+    max-width: 680px; width: 100%; padding: 26px; text-align: center; animation: popIn .3s ease;
+  }
+  .podium-wrap { display: flex; align-items: flex-end; justify-content: center; gap: 16px; margin: 28px 0 18px; min-height: 230px; }
+  .podium-col { width: 150px; border-radius: 14px 14px 0 0; padding: 14px 8px; text-align: center; opacity: 0; transform: translateY(30px); transition: all .7s ease; }
+  .podium-col.show { opacity: 1; transform: translateY(0); }
+  .pod-1 { height: 210px; background: linear-gradient(180deg, #f59e0b, #b45309); color: #111; }
+  .pod-2 { height: 155px; background: linear-gradient(180deg, #94a3b8, #475569); }
+  .pod-3 { height: 120px; background: linear-gradient(180deg, #b45309, #78350f); }
+  #confettiCanvas { position: fixed; inset: 0; pointer-events: none; z-index: 130; }
+
+  /* MOBILE CARDS (TEAM REMOTE & FULL HOST CONTROLLER) */
+  .mobile-card { max-width: 460px; margin: 12px auto; padding: 18px; background: var(--card); border-radius: 18px; border: 1px solid #1e293b; }
+  .tv-banner { background: rgba(245,158,11,.15); border: 1px solid var(--accent); color: #fcd34d; padding: 12px; border-radius: 10px; text-align: center; font-weight: 800; margin-bottom: 14px; }
+  .remote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .remote-btn { height: 110px; font-size: 2.4rem; font-weight: 900; border-radius: 16px; color: #fff; border: 3px solid transparent; }
+  .remote-A { background: #2563eb; } .remote-B { background: #16a34a; } .remote-C { background: #d97706; } .remote-D { background: #7c3aed; }
+  .remote-btn.selected { border-color: #fff; transform: scale(0.95); }
+  .big-buzzer { width: 100%; height: 210px; border-radius: 24px; font-size: 2.3rem; font-weight: 900; background: radial-gradient(circle at top, #f87171, #dc2626); color: #fff; margin: 10px 0; }
+  .secret-ans { background: rgba(16,185,129,.2); border: 1px solid var(--green); padding: 12px; border-radius: 10px; margin: 10px 0; font-size: 1.15rem; font-weight: 800; color: #6ee7b7; }
+  .hr-section { background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 10px; margin-top: 10px; }
+  .cheat-badge { background: var(--red); color: #fff; font-size: 0.68rem; padding: 2px 6px; border-radius: 6px; margin-left: 5px; font-weight: 800; cursor: pointer; }
+
+  /* BUILDER & EXCEL BANK MODAL */
+  .modal { background: var(--card); width: 100%; max-width: 960px; max-height: 90vh; overflow: auto; padding: 20px; border-radius: 14px; border: 1px solid #334155; }
+  .builder-grid { display: grid; grid-template-columns: 220px 1fr; gap: 14px; margin-top: 12px; }
+  .round-tab { background: #0f172a; padding: 9px; border-radius: 8px; margin-bottom: 7px; cursor: pointer; border: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; }
+  .round-tab.active { border-color: var(--accent); background: #1e293b; }
+  .q-card { background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 7px; border: 1px solid #1e293b; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .88rem; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .form-row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+  label.lbl { font-size: 0.76rem; color: var(--muted); display: block; margin-bottom: 3px; }
+  @media (max-width: 860px) { #hostView, .builder-grid, .opts-grid, .form-row, .form-row-4 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<canvas id="confettiCanvas" class="hidden"></canvas>
+
+<!-- LANDING -->
+<div id="landing">
+  <h1>🎬 Malayalam Trivia Arena</h1>
+  <p>Pure TV Display + Phone Host Controller + Team Remotes</p>
+  <div class="role-grid">
+    <button class="btn-primary role-btn" onclick="initHost(false)">📺 Laptop / TV Display</button>
+    <button class="btn-blue role-btn" onclick="showJoin('player')">📱 Join as Team</button>
+    <button class="btn-purple role-btn" style="grid-column: span 2;" onclick="showJoin('hostRemote')">👑 Host Controller (Your Phone)</button>
+  </div>
+</div>
+
+<!-- TV / LAPTOP DISPLAY VIEW -->
+<div id="hostView" class="hidden">
+  <button id="exitPureBtn" class="btn-ghost hidden" onclick="togglePureTV(false)">⚙️ Exit TV Mode</button>
+
+  <div class="host-main">
+    <!-- Setup Bar (Hidden in Pure TV Mode) -->
+    <div class="topbar setup-only">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="font-weight:800;color:var(--accent)">ROOM:</span>
+        <span id="roomCodeDisplay" class="room-badge">...</span>
+        <span style="font-size:.8rem;color:var(--muted);">PIN: 1234</span>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <label class="btn-ghost" style="padding:8px 10px;border-radius:10px;cursor:pointer;font-weight:700;font-size:.82rem;">
+          📁 Media Folder
+          <input type="file" id="mediaFolderInput" webkitdirectory multiple class="hidden" onchange="loadMediaFolder(this.files)">
+        </label>
+        <button class="btn-ghost" onclick="openBuilder()">⚙️ Quiz & Excel Bank</button>
+        <button id="muteBtn" class="btn-ghost" onclick="toggleMute()">🔊 ON</button>
+        <button class="btn-primary" onclick="togglePureTV(true)">📺 Enter Pure TV Mode</button>
+        <button class="btn-red" style="font-size:.8rem;" onclick="resetGameConfirm()">🔄 Reset</button>
+      </div>
+    </div>
+
+    <!-- Clean Broadcast Stage -->
+    <div class="stage">
+      <div class="round-meta">
+        <div>
+          <span id="roundModePill" class="pill">MODE</span>
+          <span id="roundNameDisplay" style="margin-left:8px;font-weight:800;font-size:1.05rem;">Round 1</span>
+          <span id="qCounter" style="margin-left:10px;color:var(--muted);font-weight:700;">Q 0 / 0</span>
+        </div>
+        <div id="timerBox" class="timer-box">--</div>
+      </div>
+
+      <div id="activeBanner" class="active-banner hidden">
+        <span id="activeBannerText">Active Team</span>
+      </div>
+
+      <div id="qText" class="q-text">Scan the QR code to join, then start from the Host Phone!</div>
+      <div id="mediaBox" class="media-box hidden"></div>
+      <div id="optsGrid" class="opts-grid hidden"></div>
+    </div>
+  </div>
+
+  <!-- TV SIDEBAR (Audience Only: Scoreboard, Masked Status, Toggleable QR) -->
+  <div class="host-side">
+    <h3 style="margin:0;color:var(--accent);">🏆 Live Scoreboard</h3>
+    <div id="leaderboard">No teams connected yet.</div>
+
+    <div style="border-top:1px solid #1e293b;padding-top:10px;flex:1;overflow:auto;">
+      <h4 style="margin:0 0 8px;color:var(--muted);">🔒 Status</h4>
+      <div id="submissionsBox" style="font-size:.88rem;color:var(--muted);">Waiting for question...</div>
+    </div>
+
+    <div id="qrCard" class="qr-card">
+      <div style="font-weight:800;font-size:.82rem;color:var(--accent);">📱 SCAN TO JOIN</div>
+      <div id="qrBox"></div>
+      <div id="qrCodeLabel" style="font-size:.82rem;color:var(--muted);">Room: ----</div>
+    </div>
+  </div>
+</div>
+
+<!-- KAHOOT-STYLE REVEAL POPUP (ON TV) -->
+<div id="revealOverlay" class="overlay-bg hidden">
+  <div class="reveal-card">
+    <div style="font-size:.85rem;color:var(--muted);text-transform:uppercase;font-weight:700;">Correct Answer</div>
+    <div id="revAnswerText" style="font-size:2.1rem;font-weight:900;color:#6ee7b7;margin:6px 0 14px;">--</div>
+    <div id="revTeamBreakdown" style="margin-bottom:16px;text-align:left;"></div>
+    <h4 style="margin:0 0 8px;color:var(--accent);">🏆 Updated Standings</h4>
+    <div id="revLeaderboard" style="text-align:left;"></div>
+  </div>
+</div>
+
+<!-- DRAMATIC CHAMPION PODIUM OVERLAY (ON TV) -->
+<div id="champOverlay" class="overlay-bg hidden">
+  <div class="reveal-card" style="max-width:740px;">
+    <h1 id="champTitle" style="margin:0;color:var(--accent);font-size:2.3rem;">🥁 Drumroll Please...</h1>
+    <div class="podium-wrap">
+      <div id="pod2" class="podium-col pod-2"><div style="font-size:1.6rem;">🥈</div><div id="pod2Name" style="font-weight:800;margin-top:6px;">-</div><div id="pod2Score" style="font-size:.9rem;">0 pts</div></div>
+      <div id="pod1" class="podium-col pod-1"><div style="font-size:2.4rem;">👑</div><div id="pod1Name" style="font-weight:900;font-size:1.25rem;margin-top:6px;">-</div><div id="pod1Score" style="font-weight:800;">0 pts</div></div>
+      <div id="pod3" class="podium-col pod-3"><div style="font-size:1.5rem;">🥉</div><div id="pod3Name" style="font-weight:800;margin-top:6px;">-</div><div id="pod3Score" style="font-size:.9rem;">0 pts</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- JOIN SCREEN (TEAM OR HOST CONTROLLER) -->
+<div id="joinCard" class="mobile-card hidden">
+  <h2 id="joinTitle" style="margin-top:0;color:var(--accent);">📱 Join Quiz Room</h2>
+  <label class="lbl">Room Code</label>
+  <input id="joinCode" placeholder="e.g. ABCD" maxlength="6" style="text-transform:uppercase;margin-bottom:12px;" />
+  <div id="joinNameWrap">
+    <label class="lbl">Team Name</label>
+    <input id="joinName" placeholder="e.g. Team Kochi" maxlength="20" style="margin-bottom:14px;" />
+  </div>
+  <div id="joinPinWrap" class="hidden">
+    <label class="lbl">Host PIN (Default: 1234)</label>
+    <input id="joinPin" type="password" value="1234" style="margin-bottom:14px;" />
+  </div>
+  <button class="btn-primary" style="width:100%;padding:14px;" onclick="connectMobile()">Connect</button>
+  <p id="joinStatus" style="color:var(--muted);margin-top:12px;text-align:center;font-size:.9rem;"></p>
+</div>
+
+<!-- TEAM PLAYER REMOTE -->
+<div id="playerGame" class="mobile-card hidden">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+    <div><div id="pTeamName" style="font-weight:800;font-size:1.15rem;">Team</div><span id="pConnBadge" style="font-size:.75rem;">🟢 Connected</span></div>
+    <div style="text-align:right;"><div style="font-size:.7rem;color:var(--muted);">SCORE</div><div id="pScore" style="font-size:1.6rem;font-weight:900;color:var(--accent);">0</div></div>
+  </div>
+  <div id="pBanner" class="tv-banner">👀 LOOK AT THE TV</div>
+  <div id="pBuzzerArea" class="hidden"><button id="pBuzzBtn" class="big-buzzer" onclick="sendBuzz()">🚨 BUZZ!</button></div>
+  <div id="pMcqArea" class="remote-grid hidden">
+    <button id="rBtn0" class="remote-btn remote-A" onclick="sendMcq(0, this)">A</button>
+    <button id="rBtn1" class="remote-btn remote-B" onclick="sendMcq(1, this)">B</button>
+    <button id="rBtn2" class="remote-btn remote-C" onclick="sendMcq(2, this)">C</button>
+    <button id="rBtn3" class="remote-btn remote-D" onclick="sendMcq(3, this)">D</button>
+  </div>
+  <div id="pTextArea" class="hidden">
+    <input id="pTextInput" placeholder="Type your answer..." style="margin-bottom:10px;padding:12px;" />
+    <button class="btn-primary" style="width:100%;padding:12px;" onclick="sendTextAnswer()">Submit Answer</button>
+  </div>
+  <div id="pPassArea" class="hidden" style="margin-top:12px;">
+    <button class="btn-red" style="width:100%;padding:14px;" onclick="sendPass()">↪ PASS (No Minus)</button>
+  </div>
+</div>
+
+<!-- FULL PHONE HOST CONTROLLER -->
+<div id="hostRemoteGame" class="mobile-card hidden">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+    <b style="color:var(--accent);font-size:1.05rem;">👑 Host Controller</b>
+    <span id="hrConnBadge" style="font-size:.75rem;">🟢 Connected</span>
+  </div>
+
+  <!-- Round Switcher -->
+  <select id="hrRoundSelect" style="margin-bottom:8px;" onchange="sendHostCmd('selectRound', { idx: this.value })"></select>
+
+  <!-- Question & Secret Answer -->
+  <div class="hr-section" style="margin-top:0;">
+    <div id="hrMeta" style="font-size:.75rem;color:var(--muted);margin-bottom:4px;">Q 0 / 0</div>
+    <div id="hrQText" style="font-weight:700;font-size:.95rem;">Waiting...</div>
+    <div id="hrSecretAns" class="secret-ans">🔑 Answer: --</div>
+  </div>
+
+  <!-- Active Team / Pass / Buzzer Grading -->
+  <div id="hrActiveControls" class="hr-section hidden">
+    <div id="hrActiveLabel" style="font-weight:700;margin-bottom:8px;color:#93c5fd;">Active Team</div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn-green" style="flex:1" onclick="sendHostCmd('awardCorrect')">✓ Correct</button>
+      <button class="btn-red" style="flex:1" onclick="sendHostCmd('awardWrong')">✗ Wrong</button>
+      <button id="hrPassBtn" class="btn-ghost" onclick="sendHostCmd('pass')">↪ Pass</button>
+    </div>
+  </div>
+
+  <!-- Lightning Round Controls -->
+  <div id="hrLightningBox" class="hr-section hidden">
+    <label class="lbl">⚡ Lightning Team</label>
+    <select id="hrLightningSelect" style="margin-bottom:8px;"></select>
+    <div style="display:flex;gap:8px;">
+      <button class="btn-green" style="flex:1" onclick="sendHostCmd('lightningAction', { teamId: document.getElementById('hrLightningSelect').value, ok: true })">✓ Correct</button>
+      <button class="btn-red" style="flex:1" onclick="sendHostCmd('lightningAction', { teamId: document.getElementById('hrLightningSelect').value, ok: false })">⏭ Skip</button>
+    </div>
+  </div>
+
+  <!-- Main Show Controls -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+    <button class="btn-ghost" onclick="sendHostCmd('prev')">◀ Prev Q</button>
+    <button class="btn-primary" onclick="sendHostCmd('next')">▶ Next Q</button>
+    <button class="btn-blue" onclick="sendHostCmd('startTimer')">⏱️ Start Timer</button>
+    <button id="hrPauseBtn" class="btn-ghost" onclick="sendHostCmd('togglePause')">⏸ Pause/Resume</button>
+    <button id="hrMediaBtn" class="btn-purple hidden" style="grid-column:span 2;" onclick="sendHostCmd('toggleMedia')">⏯️ Play / Pause Media on TV</button>
+    <button class="btn-green" onclick="sendHostCmd('reveal')">👁️ Reveal & Score</button>
+    <button class="btn-ghost" onclick="sendHostCmd('closeReveal')">✕ Close Reveal</button>
+    <button class="btn-ghost" onclick="sendHostCmd('toggleQR')">📱 Show/Hide QR</button>
+    <button class="btn-primary" onclick="sendHostCmd('champion')">🏆 Champion</button>
+  </div>
+
+  <!-- Live Team Answers (Visible ONLY on Host Phone) -->
+  <div class="hr-section">
+    <div style="font-size:.8rem;color:var(--muted);font-weight:700;margin-bottom:4px;">📥 Live Answers (Secret)</div>
+    <div id="hrSubsList" style="font-size:.85rem;color:var(--muted);">No answers yet.</div>
+  </div>
+
+  <!-- Scoreboard & Manual Tweaks + Tab Alerts -->
+  <div class="hr-section">
+    <div style="font-size:.8rem;color:var(--muted);font-weight:700;margin-bottom:4px;">🏆 Teams & Alerts</div>
+    <div id="hrTeamsList" style="font-size:.85rem;color:var(--muted);">No teams yet.</div>
+  </div>
+</div>
+
+<!-- QUIZ BUILDER + EXCEL QUESTION BANK MODAL -->
+<div id="builderModal" class="overlay-bg hidden">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+      <h3 style="margin:0;color:var(--accent);">⚙️ Rounds & Excel Question Bank</h3>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="btn-green" onclick="downloadExcelTemplate()">📥 Excel Template (.xlsx)</button>
+        <label class="btn-blue" style="padding:9px 12px;border-radius:10px;cursor:pointer;font-weight:700;font-size:.88rem;">
+          ⬆️ Import Excel
+          <input type="file" accept=".xlsx" class="hidden" onchange="importExcel(this.files[0])">
+        </label>
+        <button class="btn-ghost" onclick="exportExcel()">⬇️ Export Excel</button>
+        <button class="btn-primary" onclick="closeBuilder()">✓ Done</button>
+      </div>
+    </div>
+
+    <div class="builder-grid">
+      <div>
+        <div id="builderRoundsList"></div>
+        <button class="btn-blue" style="width:100%;margin-top:6px;" onclick="addNewRound()">+ Add Round</button>
+      </div>
+      <div>
+        <div style="background:#0f172a;padding:12px;border-radius:10px;margin-bottom:12px;border:1px solid #1e293b;">
+          <div class="form-row">
+            <div><label class="lbl">Round Name</label><input id="bRoundName" onchange="updateRoundMeta()" /></div>
+            <div><label class="lbl">Mode</label>
+              <select id="bRoundMode" onchange="updateRoundMeta()">
+                <option value="all">All Teams Answer</option>
+                <option value="pass">Pass / Bounce</option>
+                <option value="buzzer">Buzzer Round</option>
+                <option value="lightning">Lightning Round</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row-4">
+            <div><label class="lbl">Correct (+)</label><input type="number" id="bPts" onchange="updateRoundMeta()" /></div>
+            <div><label class="lbl">Wrong (-)</label><input type="number" id="bMinus" onchange="updateRoundMeta()" /></div>
+            <div><label class="lbl">Pass (+)</label><input type="number" id="bPassPts" onchange="updateRoundMeta()" /></div>
+            <div><label class="lbl">Timer (s)</label><input type="number" id="bTimer" onchange="updateRoundMeta()" /></div>
+          </div>
+        </div>
+
+        <div style="background:#1c2541;padding:12px;border-radius:10px;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+            <b style="color:var(--accent);">📚 Question Bank (<span id="bankCount">0</span>)</b>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <select id="bankFilterType" style="width:auto;padding:5px 8px;" onchange="renderBank()">
+                <option value="ALL">All Types</option>
+                <option value="Plain">Plain</option><option value="Image">Image</option>
+                <option value="Audio">Audio</option><option value="Video">Video</option><option value="Music">Music</option>
+              </select>
+              <input type="number" id="randCount" value="5" min="1" style="width:58px;padding:5px;" />
+              <button class="btn-purple" style="padding:6px 10px;font-size:.8rem;" onclick="addRandomUnused()">🎲 Add Random Unused</button>
+              <button class="btn-green" style="padding:6px 10px;font-size:.8rem;" onclick="addSelectedBankToRound()">+ Add Checked</button>
+            </div>
+          </div>
+          <div id="bankList" style="max-height:190px;overflow:auto;"></div>
+        </div>
+
+        <h4 style="margin:0 0 8px;">Questions Assigned to This Round</h4>
+        <div id="builderQList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PEER_CFG = {
+  config: {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+      { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
+      { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
+      { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
+    ]
+  }
+};
+
+const HOST_PIN = "1234";
+let QUESTION_BANK = [
+  { id: "q1", type: "Plain", category: "Movie", q: "Which Malayalam film was India's official entry to the Oscars in 2024?", options: ["Aadujeevitham", "2018: Everyone is a Hero", "Bramayugam", "Manjummel Boys"], correctIndex: 1, answer: "2018: Everyone is a Hero", mediaFile: "" },
+  { id: "q2", type: "Audio", category: "Movie", q: "Identify this iconic Malayalam dialogue!", options: [], correctIndex: 0, answer: "Manichitrathazhu", mediaFile: "dialogue1.mp3" },
+  { id: "q3", type: "Plain", category: "Movie", q: "Who directed the 1989 classic 'Oru Vadakkan Veeragatha'?", options: [], correctIndex: 0, answer: "Hariharan", mediaFile: "" },
+  { id: "q4", type: "Plain", category: "GK", q: "Which is the highest peak in Kerala?", options: ["Agasthyarkoodam", "Anamudi", "Chembra Peak", "Meesapulimala"], correctIndex: 1, answer: "Anamudi", mediaFile: "" },
+  { id: "q5", type: "Video", category: "Movie", q: "Buzz in and name the movie from this scene!", options: [], correctIndex: 0, answer: "Spadikam", mediaFile: "scene1.mp4" },
+  { id: "q6", type: "Plain", category: "GK", q: "State bird of Kerala?", options: [], correctIndex: 0, answer: "Great Hornbill", mediaFile: "" }
+];
+
+let GAME_DATA = {
+  rounds: [
+    { name: "Round 1: All-Team Mix", mode: "all", points: 10, minus: 5, passPoints: 0, timer: 20, questions: [QUESTION_BANK[0], QUESTION_BANK[1]] },
+    { name: "Round 2: Pass / Bounce", mode: "pass", points: 10, minus: 5, passPoints: 5, timer: 15, questions: [QUESTION_BANK[2], QUESTION_BANK[3]] },
+    { name: "Round 3: Buzzer Media", mode: "buzzer", points: 15, minus: 5, passPoints: 0, timer: 15, questions: [QUESTION_BANK[4]] },
+    { name: "Round 4: 60s Lightning", mode: "lightning", points: 5, minus: 0, passPoints: 0, timer: 60, questions: [QUESTION_BANK[5]] }
+  ]
+};
+
+/* ===================== WEB AUDIO SFX ENGINE ===================== */
+const AudioFX = {
+  ctx: null, muted: false, suspenseInt: null, step: 0,
+  init() {
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.ctx.state === "suspended") this.ctx.resume();
+  },
+  tone(freq, dur, type = "sine", vol = 0.22, delay = 0) {
+    if (this.muted) return;
+    this.init();
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
+    g.gain.setValueAtTime(vol, this.ctx.currentTime + delay);
+    g.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + delay + dur);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.start(this.ctx.currentTime + delay); o.stop(this.ctx.currentTime + delay + dur);
+  },
+  startSuspense() {
+    this.stopSuspense(); if (this.muted) return; this.step = 0;
+    const notes = [110, 110, 116.5, 110, 130.8, 110, 116.5, 98];
+    this.suspenseInt = setInterval(() => {
+      this.tone(notes[this.step % notes.length], 0.35, "triangle", 0.14);
+      if (this.step % 2 === 0) this.tone(820, 0.03, "sine", 0.05);
+      this.step++;
+    }, 500);
+  },
+  stopSuspense() { if (this.suspenseInt) { clearInterval(this.suspenseInt); this.suspenseInt = null; } },
+  countdownBeep(sec) {
+    const f = { 5: 440, 4: 523, 3: 622, 2: 740, 1: 880 }[sec] || 440;
+    this.tone(f, 0.14, "sawtooth", 0.18);
+    if (sec <= 2) this.tone(f * 1.25, 0.12, "square", 0.15, 0.18);
+  },
+  timeUp() { this.stopSuspense(); this.tone(220, 0.5, "sawtooth", 0.25); this.tone(175, 0.6, "sawtooth", 0.25, 0.15); },
+  correct() { this.tone(523.25, 0.14, "triangle", 0.24, 0); this.tone(659.25, 0.14, "triangle", 0.24, 0.1); this.tone(783.99, 0.35, "triangle", 0.26, 0.2); },
+  wrong() { this.tone(190, 0.25, "sawtooth", 0.24, 0); this.tone(140, 0.45, "sawtooth", 0.26, 0.18); },
+  buzz() { this.tone(920, 0.12, "square", 0.22, 0); this.tone(1180, 0.25, "square", 0.2, 0.09); },
+  pass() { this.tone(400, 0.12, "sine", 0.18, 0); this.tone(300, 0.15, "sine", 0.15, 0.1); },
+  fanfare() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, "triangle", 0.26, i * 0.14)); }
+};
+document.addEventListener("pointerdown", () => AudioFX.init(), { once: true });
+function toggleMute() { AudioFX.muted = !AudioFX.muted; if (AudioFX.muted) AudioFX.stopSuspense(); document.getElementById("muteBtn").textContent = AudioFX.muted ? "🔇 OFF" : "🔊 ON"; }
+
+/* ===================== STATE ===================== */
+const HOST_KEY = "mta_host_v4";
+let peer = null, role = null, roomCode = "", qrVisible = true;
+let teams = {}, teamOrder = [], hostRemoteConns = [], mediaMap = {};
+let curRoundIdx = 0, curQIdx = -1, curQList = [];
+let timerInt = null, timeLeft = 0, timerPaused = false, questionOpen = false;
+let submissions = {}, buzzQueue = [], passIndex = 0, passPassedCount = 0, activeTeamId = null;
+
+function saveHostState() {
+  if (role !== "host") return;
+  const cleanTeams = {};
+  Object.entries(teams).forEach(([k, t]) => cleanTeams[k] = { id: t.id, name: t.name, score: t.score });
+  localStorage.setItem(HOST_KEY, JSON.stringify({ roomCode, GAME_DATA, QUESTION_BANK, teams: cleanTeams, teamOrder, curRoundIdx }));
+}
+function resetGameConfirm() { if (confirm("Start a brand new game?")) { localStorage.removeItem(HOST_KEY); location.reload(); } }
+
+function togglePureTV(enable) {
+  document.body.classList.toggle("pure-tv", enable);
+  document.getElementById("exitPureBtn").classList.toggle("hidden", !enable);
+  if (enable && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+  else if (!enable && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  const room = new URLSearchParams(window.location.search).get("room");
+  if (room) { showJoin("player"); document.getElementById("joinCode").value = room.toUpperCase(); return; }
+  if (localStorage.getItem(HOST_KEY)) initHost(true);
+});
+
+/* ===================== TV HOST LOGIC ===================== */
+function initHost(isRestore) {
+  role = "host";
+  document.getElementById("landing").classList.add("hidden");
+  document.getElementById("hostView").classList.remove("hidden");
+  const saved = JSON.parse(localStorage.getItem(HOST_KEY) || "null");
+  if (saved && saved.roomCode) {
+    roomCode = saved.roomCode; GAME_DATA = saved.GAME_DATA || GAME_DATA; QUESTION_BANK = saved.QUESTION_BANK || QUESTION_BANK;
+    teamOrder = saved.teamOrder || []; teams = {};
+    Object.entries(saved.teams || {}).forEach(([k, t]) => teams[k] = { ...t, online: false, tabAlert: false, conn: null });
+    curRoundIdx = saved.curRoundIdx || 0;
+  } else {
+    roomCode = Array.from({length: 4}, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(Math.random()*24)]).join("");
+  }
+  startHostPeer(roomCode);
+  selectRound(curRoundIdx, true);
+  renderLeaderboard(); saveHostState();
+}
+
+function startHostPeer(code) {
+  document.getElementById("roomCodeDisplay").textContent = code;
+  document.getElementById("qrCodeLabel").textContent = "Room: " + code;
+  const joinUrl = window.location.href.split("?")[0] + "?room=" + code;
+  document.getElementById("qrBox").innerHTML = "";
+  new QRCode(document.getElementById("qrBox"), { text: joinUrl, width: 112, height: 112 });
+  if (peer) peer.destroy();
+  peer = new Peer("mq-" + code, PEER_CFG);
+  peer.on("connection", conn => {
+    conn.on("data", data => handleHostMessage(conn, data));
+    conn.on("close", () => {
+      Object.values(teams).forEach(t => { if (t.conn === conn) t.online = false; });
+      hostRemoteConns = hostRemoteConns.filter(c => c !== conn);
+      renderLeaderboard(); syncHostRemotes();
+    });
+  });
+  peer.on("error", err => { if (err.type === "unavailable-id") setTimeout(() => startHostPeer(code), 2500); });
+}
+
+function getTeamById(id) { return Object.values(teams).find(t => t.id === id); }
+
+function handleHostMessage(conn, msg) {
+  if (msg.type === "hostRemoteJoin") {
+    if (msg.pin !== HOST_PIN) return conn.send({ type: "pinError" });
+    hostRemoteConns.push(conn);
+    conn.send({ type: "hostRemoteOk" });
+    syncHostRemotes();
+    return;
+  }
+  if (msg.type === "hostCmd") {
+    const p = msg.payload || {};
+    if (msg.cmd === "selectRound") selectRound(p.idx);
+    else if (msg.cmd === "prev") prevQuestion();
+    else if (msg.cmd === "next") nextQuestion();
+    else if (msg.cmd === "startTimer") startTimer();
+    else if (msg.cmd === "togglePause") togglePauseTimer();
+    else if (msg.cmd === "toggleMedia") toggleTVMedia();
+    else if (msg.cmd === "reveal") revealAnswer();
+    else if (msg.cmd === "closeReveal") document.getElementById("revealOverlay").classList.add("hidden");
+    else if (msg.cmd === "pass") triggerPass();
+    else if (msg.cmd === "toggleQR") { qrVisible = !qrVisible; document.getElementById("qrCard").classList.toggle("hidden", !qrVisible); }
+    else if (msg.cmd === "champion") startChampionReveal();
+    else if (msg.cmd === "manualAdj") manualAdj(p.teamId, p.delta);
+    else if (msg.cmd === "clearTab") clearTab(p.teamId);
+    else if (msg.cmd === "awardCorrect" && activeTeamId) {
+      const r = GAME_DATA.rounds[curRoundIdx];
+      awardTeam(activeTeamId, (r.mode === "pass" && passPassedCount > 0) ? r.passPoints : r.points, true);
+    } else if (msg.cmd === "awardWrong" && activeTeamId) {
+      awardTeam(activeTeamId, -GAME_DATA.rounds[curRoundIdx].minus, false);
+    } else if (msg.cmd === "lightningAction") {
+      const r = GAME_DATA.rounds[curRoundIdx];
+      if (p.teamId) awardTeam(p.teamId, p.ok ? r.points : -r.minus, p.ok);
+      nextQuestion();
+    }
+    return;
+  }
+  if (msg.type === "join") {
+    const raw = (msg.team || "").trim().slice(0, 20); if (!raw) return;
+    const key = raw.toLowerCase();
+    if (!teams[key]) { teams[key] = { id: "t" + Date.now() + Math.floor(Math.random()*99), name: raw, score: 0, online: true, tabAlert: false, conn }; teamOrder.push(key); }
+    else { teams[key].conn = conn; teams[key].online = true; teams[key].tabAlert = false; }
+    conn.send({ type: "joined", team: teams[key].name, score: teams[key].score });
+    renderLeaderboard(); saveHostState(); syncHostRemotes();
+    if (questionOpen) pushQuestionToPlayer(key);
+  }
+  else if (msg.type === "tabSwitch") {
+    const key = (msg.team || "").trim().toLowerCase();
+    if (teams[key] && questionOpen && msg.away) { teams[key].tabAlert = true; syncHostRemotes(); }
+  }
+  else if (msg.type === "answer" && questionOpen) {
+    const key = (msg.team || "").trim().toLowerCase(); if (!teams[key]) return;
+    const r = GAME_DATA.rounds[curRoundIdx];
+    if (r.mode === "pass" && teamOrder[passIndex] !== key) return;
+    if (!submissions[key]) { submissions[key] = { value: msg.value }; renderSubmissions(); syncHostRemotes(); }
+  }
+  else if (msg.type === "buzz" && questionOpen) {
+    const key = (msg.team || "").trim().toLowerCase();
+    if (!teams[key] || GAME_DATA.rounds[curRoundIdx].mode !== "buzzer") return;
+    if (!buzzQueue.includes(key)) {
+      buzzQueue.push(key);
+      if (buzzQueue.length === 1) {
+        AudioFX.stopSuspense(); AudioFX.buzz(); pauseTimerOnly();
+        broadcast({ type: "buzzLocked", winner: teams[key].name });
+        showActiveTeamBanner(`🚨 ${teams[key].name} BUZZED FIRST!`, teams[key].id);
+      }
+      renderSubmissions(); syncHostRemotes();
+    }
+  }
+  else if (msg.type === "pass" && questionOpen) {
+    const key = (msg.team || "").trim().toLowerCase();
+    if (GAME_DATA.rounds[curRoundIdx].mode === "pass" && teamOrder[passIndex] === key) triggerPass();
+  }
+}
+
+function toggleTVMedia() {
+  const el = document.querySelector("#mediaBox video, #mediaBox audio");
+  if (!el) return;
+  if (el.paused) { AudioFX.stopSuspense(); el.play(); } else el.pause();
+}
+
+function broadcast(payload) { Object.values(teams).forEach(t => { if (t.conn?.open) t.conn.send(payload); }); }
+
+function syncHostRemotes() {
+  const q = curQList[curQIdx], r = GAME_DATA.rounds[curRoundIdx];
+  const ans = q ? (q.answer || (q.options?.[q.correctIndex] ?? "--")) : "--";
+  const actName = activeTeamId ? getTeamById(activeTeamId)?.name : "";
+  const L = ["A","B","C","D"];
+  const subArr = Object.entries(submissions).map(([k, s]) => ({
+    teamName: teams[k]?.name || k, teamId: teams[k]?.id,
+    display: (typeof s.value === "number" && q?.options) ? `Option ${L[s.value]}` : s.value,
+    isOpen: !q?.options?.length
+  }));
+  const teamArr = Object.values(teams).sort((a,b) => b.score - a.score).map(t => ({
+    id: t.id, name: t.name, score: t.score, online: t.online, tabAlert: t.tabAlert
+  }));
+  const payload = {
+    type: "hostSync",
+    rounds: GAME_DATA.rounds.map((rd, i) => ({ idx: i, name: rd.name })),
+    curRoundIdx, qNum: curQIdx + 1, totalQ: curQList.length,
+    qText: q ? q.q : "Ready — tap Next Q", answer: ans,
+    hasMedia: Boolean(q && q.mediaFile && ["audio","video","music"].includes((q.type||"").toLowerCase())),
+    activeTeam: actName, canPass: r?.mode === "pass" && !!actName,
+    isLightning: r?.mode === "lightning",
+    submissions: subArr, teams: teamArr, points: r?.points || 0, minus: r?.minus || 0
+  };
+  hostRemoteConns.forEach(c => { if (c.open) c.send(payload); });
+}
+
+function selectRound(idx, skipSave) {
+  stopTimer(); curRoundIdx = parseInt(idx, 10);
+  const r = GAME_DATA.rounds[curRoundIdx];
+  curQList = [...r.questions]; curQIdx = -1; questionOpen = false; activeTeamId = null;
+  document.getElementById("roundModePill").textContent = r.mode.toUpperCase();
+  document.getElementById("roundNameDisplay").textContent = r.name;
+  document.getElementById("qCounter").textContent = `Q 0 / ${curQList.length}`;
+  document.getElementById("timerBox").textContent = r.timer + "s";
+  document.getElementById("qText").textContent = `Get ready for ${r.name}!`;
+  ["mediaBox","optsGrid","activeBanner"].forEach(id => document.getElementById(id).classList.add("hidden"));
+  document.getElementById("submissionsBox").textContent = "Waiting for question...";
+  if (!skipSave) saveHostState();
+  syncHostRemotes();
+}
+
+function prevQuestion() { if (curQIdx > 0) { curQIdx -= 2; nextQuestion(); } }
+
+function nextQuestion() {
+  document.getElementById("revealOverlay").classList.add("hidden");
+  document.getElementById("champOverlay").classList.add("hidden");
+  const r = GAME_DATA.rounds[curRoundIdx];
+  if (r.mode !== "lightning") stopTimer();
+  curQIdx++;
+  if (curQIdx >= curQList.length) {
+    document.getElementById("qText").textContent = "🏁 End of Round!";
+    questionOpen = false; activeTeamId = null; stopTimer(); broadcast({ type: "idle", msg: "Round Complete!" }); syncHostRemotes(); return;
+  }
+  const q = curQList[curQIdx]; questionOpen = true; submissions = {}; buzzQueue = []; activeTeamId = null;
+  Object.values(teams).forEach(t => t.tabAlert = false);
+
+  document.getElementById("qCounter").textContent = `Q ${curQIdx + 1} / ${curQList.length}`;
+  document.getElementById("qText").textContent = q.q;
+
+  const mBox = document.getElementById("mediaBox"); mBox.innerHTML = "";
+  const mType = (q.type || "").toLowerCase();
+  if (q.mediaFile && ["image","audio","video","music"].includes(mType)) {
+    const tag = mType === "image" ? "img" : (mType === "video" ? "video" : "audio");
+    const el = document.createElement(tag);
+    if (tag !== "img") { el.controls = true; el.onplay = () => AudioFX.stopSuspense(); }
+    el.src = mediaMap[q.mediaFile] || q.mediaFile;
+    mBox.appendChild(el); mBox.classList.remove("hidden");
+  } else mBox.classList.add("hidden");
+
+  const oGrid = document.getElementById("optsGrid");
+  if (q.options && q.options.length) {
+    const L = ["A","B","C","D"];
+    oGrid.innerHTML = q.options.map((opt, i) => `<div class="opt-card" id="opt-${i}"><b>${L[i]}.</b> ${opt}</div>`).join("");
+    oGrid.classList.remove("hidden");
+  } else oGrid.classList.add("hidden");
+
+  if (r.mode === "pass" && teamOrder.length > 0) {
+    passIndex = curQIdx % teamOrder.length; passPassedCount = 0;
+    const t = teams[teamOrder[passIndex]];
+    showActiveTeamBanner(`🎯 Turn: ${t.name} (+${r.points})`, t.id);
+  } else document.getElementById("activeBanner").classList.add("hidden");
+
+  renderLeaderboard(); renderSubmissions(); saveHostState(); syncHostRemotes();
+  Object.keys(teams).forEach(pushQuestionToPlayer);
+}
+
+function pushQuestionToPlayer(teamKey) {
+  const r = GAME_DATA.rounds[curRoundIdx], q = curQList[curQIdx], t = teams[teamKey];
+  if (!q || !t?.conn?.open) return;
+  const isMyTurn = r.mode !== "pass" || teamOrder[passIndex] === teamKey;
+  t.conn.send({
+    type: "question", mode: r.mode,
+    optionCount: q.options ? q.options.length : 0,
+    allowText: r.mode === "all" && (!q.options || !q.options.length),
+    isMyTurn, canPass: r.mode === "pass" && isMyTurn
+  });
+}
+
+function showActiveTeamBanner(text, teamId) {
+  activeTeamId = teamId;
+  document.getElementById("activeBannerText").textContent = text;
+  document.getElementById("activeBanner").classList.remove("hidden");
+  syncHostRemotes();
+}
+
+function triggerPass() {
+  AudioFX.pass(); passPassedCount++;
+  if (passPassedCount >= teamOrder.length) {
+    activeTeamId = null;
+    document.getElementById("activeBannerText").textContent = "All teams passed!";
+    broadcast({ type: "idle", msg: "All teams passed." }); syncHostRemotes(); return;
+  }
+  passIndex = (passIndex + 1) % teamOrder.length;
+  const t = teams[teamOrder[passIndex]];
+  showActiveTeamBanner(`↪ Passed to: ${t.name} (+${GAME_DATA.rounds[curRoundIdx].passPoints})`, t.id);
+  renderLeaderboard(); Object.keys(teams).forEach(pushQuestionToPlayer);
+}
+
+function awardTeam(teamId, delta, isCorrect) {
+  const t = getTeamById(teamId); if (!t) return;
+  t.score += delta;
+  isCorrect ? AudioFX.correct() : AudioFX.wrong();
+  if (t.conn?.open) t.conn.send({ type: "gradeResult", correct: isCorrect, delta, score: t.score });
+  renderLeaderboard(); saveHostState(); syncHostRemotes();
+
+  const r = GAME_DATA.rounds[curRoundIdx];
+  if (r.mode === "pass" && !isCorrect) {
+    triggerPass();
+  } else if (r.mode === "buzzer" && !isCorrect && buzzQueue.length > 1) {
+    buzzQueue.shift();
+    const nextT = teams[buzzQueue[0]];
+    showActiveTeamBanner(`🚨 Next: ${nextT.name}`, nextT.id);
+    renderSubmissions();
+  } else if (isCorrect) {
+    questionOpen = false; activeTeamId = null; stopTimer();
+    document.getElementById("activeBanner").classList.add("hidden");
+    syncHostRemotes();
+  }
+}
+
+/* ===================== TIMER (PAUSE & RESUME) ===================== */
+function startTimer() { stopTimer(); timeLeft = GAME_DATA.rounds[curRoundIdx].timer; timerPaused = false; runTimerLoop(); }
+function runTimerLoop() {
+  const box = document.getElementById("timerBox"); box.textContent = timeLeft + "s";
+  AudioFX.startSuspense();
+  timerInt = setInterval(() => {
+    timeLeft--; box.textContent = timeLeft + "s";
+    if (timeLeft <= 5 && timeLeft > 0) { box.classList.add("timer-danger"); AudioFX.countdownBeep(timeLeft); }
+    if (timeLeft <= 0) { stopTimer(); AudioFX.timeUp(); questionOpen = false; broadcast({ type: "idle", msg: "⏰ Time's up!" }); }
+  }, 1000);
+}
+function pauseTimerOnly() { if (timerInt) { clearInterval(timerInt); timerInt = null; } AudioFX.stopSuspense(); timerPaused = true; }
+function togglePauseTimer() { if (timeLeft <= 0) return; if (timerPaused) { timerPaused = false; runTimerLoop(); } else pauseTimerOnly(); }
+function stopTimer() { if (timerInt) { clearInterval(timerInt); timerInt = null; } timerPaused = false; AudioFX.stopSuspense(); document.getElementById("timerBox").classList.remove("timer-danger"); }
+
+/* ===================== REVEAL POPUP & CHAMPION ===================== */
+function revealAnswer() {
+  stopTimer(); const r = GAME_DATA.rounds[curRoundIdx], q = curQList[curQIdx]; if (!q) return;
+  questionOpen = false;
+  const ansText = q.answer || (q.options ? q.options[q.correctIndex] : "N/A");
+  const L = ["A","B","C","D"];
+  let breakdownHtml = "";
+
+  if (r.mode === "all" && q.options && q.options.length && typeof q.correctIndex === "number") {
+    Object.entries(submissions).forEach(([key, sub]) => {
+      const t = teams[key]; if (!t || sub.graded) return;
+      sub.graded = true;
+      const ok = sub.value === q.correctIndex, delta = ok ? r.points : -r.minus;
+      t.score += delta;
+      if (t.conn?.open) t.conn.send({ type: "gradeResult", correct: ok, delta, score: t.score });
+      breakdownHtml += `<div class="sub-row"><span><b>${t.name}</b> picked ${L[sub.value]}</span><span style="color:${ok?'#6ee7b7':'#fca5a5'};font-weight:800;">${ok ? '+'+r.points : -r.minus}</span></div>`;
+    });
+    AudioFX.correct(); renderLeaderboard(); saveHostState(); syncHostRemotes();
+  }
+
+  document.getElementById("revAnswerText").textContent = ansText;
+  document.getElementById("revTeamBreakdown").innerHTML = breakdownHtml;
+  const sorted = Object.values(teams).sort((a,b) => b.score - a.score);
+  document.getElementById("revLeaderboard").innerHTML = sorted.map((t, i) => `<div class="lb-item"><b>#${i+1} ${t.name}</b><span class="lb-score">${t.score} pts</span></div>`).join("");
+  document.getElementById("revealOverlay").classList.remove("hidden");
+  broadcast({ type: "idle", msg: "👀 Look at the TV!" });
+}
+
+function startChampionReveal() {
+  const sorted = Object.values(teams).sort((a,b) => b.score - a.score);
+  document.getElementById("revealOverlay").classList.add("hidden");
+  document.getElementById("champOverlay").classList.remove("hidden");
+  ["pod1","pod2","pod3"].forEach(id => document.getElementById(id).classList.remove("show"));
+  document.getElementById("champTitle").textContent = "🥁 Drumroll... 3"; AudioFX.countdownBeep(3);
+  setTimeout(() => { document.getElementById("champTitle").textContent = "🥁 Drumroll... 2"; AudioFX.countdownBeep(2); }, 900);
+  setTimeout(() => { document.getElementById("champTitle").textContent = "🥁 Drumroll... 1"; AudioFX.countdownBeep(1); }, 1800);
+  setTimeout(() => { if (sorted[2]) { document.getElementById("pod3Name").textContent = sorted[2].name; document.getElementById("pod3Score").textContent = sorted[2].score + " pts"; document.getElementById("pod3").classList.add("show"); } }, 2600);
+  setTimeout(() => { if (sorted[1]) { document.getElementById("pod2Name").textContent = sorted[1].name; document.getElementById("pod2Score").textContent = sorted[1].score + " pts"; document.getElementById("pod2").classList.add("show"); } }, 3600);
+  setTimeout(() => {
+    const w = sorted[0];
+    document.getElementById("champTitle").textContent = w ? `🏆 ${w.name} ARE THE CHAMPIONS!` : "🏆 GAME OVER!";
+    if (w) { document.getElementById("pod1Name").textContent = w.name; document.getElementById("pod1Score").textContent = w.score + " pts"; document.getElementById("pod1").classList.add("show"); }
+    AudioFX.fanfare(); launchConfetti();
+  }, 4900);
+}
+function launchConfetti() {
+  const c = document.getElementById("confettiCanvas"); c.classList.remove("hidden");
+  c.width = innerWidth; c.height = innerHeight; const ctx = c.getContext("2d");
+  const pcs = Array.from({length: 120}, () => ({ x: Math.random()*c.width, y: -20 - Math.random()*200, s: 6+Math.random()*6, vy: 3+Math.random()*4, vx: (Math.random()-.5)*3, col: ["#f59e0b","#10b981","#3b82f6","#ef4444","#a855f7"][Math.floor(Math.random()*5)] }));
+  let f = 0; (function loop() { ctx.clearRect(0,0,c.width,c.height); pcs.forEach(p => { p.x += p.vx; p.y += p.vy; ctx.fillStyle = p.col; ctx.fillRect(p.x, p.y, p.s, p.s); }); if (++f < 180) requestAnimationFrame(loop); else c.classList.add("hidden"); })();
+}
+
+function renderSubmissions() {
+  const box = document.getElementById("submissionsBox"), r = GAME_DATA.rounds[curRoundIdx];
+  if (r.mode === "buzzer") { box.innerHTML = buzzQueue.length ? buzzQueue.map((k, i) => `<div class="sub-row"><b>#${i+1} ${teams[k]?.name}</b></div>`).join("") : "Waiting for buzzes..."; return; }
+  const keys = Object.keys(submissions);
+  box.innerHTML = keys.length ? keys.map(k => `<div class="sub-row"><b>${teams[k]?.name}</b><span style="color:#6ee7b7;">🔒 Locked In</span></div>`).join("") : "Waiting for teams...";
+}
+
+function renderLeaderboard() {
+  const lb = document.getElementById("leaderboard"), sorted = Object.entries(teams).sort((a,b) => b[1].score - a[1].score);
+  if (!sorted.length) { lb.textContent = "No teams connected yet."; return; }
+  const r = GAME_DATA.rounds[curRoundIdx];
+  lb.innerHTML = sorted.map(([key, t], i) => `
+    <div class="lb-item ${r?.mode === 'pass' && teamOrder[passIndex] === key ? 'active-turn' : ''}">
+      <div><span class="status-dot ${t.online ? 'dot-on' : 'dot-off'}"></span><b>#${i+1} ${t.name}</b></div>
+      <span class="lb-score">${t.score}</span>
+    </div>`).join("");
+}
+function clearTab(id) { const t = getTeamById(id); if (t) { t.tabAlert = false; syncHostRemotes(); } }
+function manualAdj(id, d) { const t = getTeamById(id); if (t) { t.score += d; renderLeaderboard(); if (t.conn?.open) t.conn.send({ type: "score", score: t.score }); saveHostState(); syncHostRemotes(); } }
+function loadMediaFolder(files) { Array.from(files).forEach(f => mediaMap[f.name] = URL.createObjectURL(f)); alert(`Loaded ${files.length} local media files!`); }
+
+/* ===================== EXCEL TEMPLATE / IMPORT / EXPORT + QUESTION BANK ===================== */
+async function buildExcelWorkbook(rows) {
+  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("QuestionBank");
+  ws.columns = [
+    { header: "Type", key: "type", width: 12 }, { header: "Category", key: "category", width: 14 },
+    { header: "Question", key: "q", width: 45 }, { header: "Option A", key: "a", width: 20 },
+    { header: "Option B", key: "b", width: 20 }, { header: "Option C", key: "c", width: 20 },
+    { header: "Option D", key: "d", width: 20 }, { header: "Correct Option", key: "corr", width: 15 },
+    { header: "Answer Text", key: "ans", width: 26 }, { header: "Media Filename", key: "media", width: 20 }
+  ];
+  ws.getRow(1).font = { bold: true }; rows.forEach(r => ws.addRow(r));
+  for (let i = 2; i <= 200; i++) {
+    ws.getCell("A" + i).dataValidation = { type: "list", allowBlank: true, formulae: ['"Plain,Image,Audio,Video,Music"'] };
+    ws.getCell("H" + i).dataValidation = { type: "list", allowBlank: true, formulae: ['"A,B,C,D"'] };
+  }
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = "Malayalam_Trivia_Bank.xlsx"; a.click();
+}
+function downloadExcelTemplate() { buildExcelWorkbook([{ type: "Plain", category: "Movie", q: "Sample MCQ?", a: "Opt 1", b: "Opt 2", c: "Opt 3", d: "Opt 4", corr: "B", ans: "Opt 2", media: "" }, { type: "Audio", category: "Movie", q: "Guess the dialogue!", a: "", b: "", c: "", d: "", corr: "", ans: "Manichitrathazhu", media: "dialogue1.mp3" }]); }
+function exportExcel() { const L = ["A","B","C","D"]; buildExcelWorkbook(QUESTION_BANK.map(q => ({ type: q.type || "Plain", category: q.category || "GK", q: q.q, a: q.options?.[0] || "", b: q.options?.[1] || "", c: q.options?.[2] || "", d: q.options?.[3] || "", corr: q.options?.length ? L[q.correctIndex || 0] : "", ans: q.answer || "", media: q.mediaFile || "" }))); }
+async function importExcel(file) {
+  if (!file) return;
+  const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
+  const ws = wb.worksheets[0], L = { A: 0, B: 1, C: 2, D: 3 }, imported = [];
+  ws.eachRow((row, idx) => {
+    if (idx === 1) return;
+    const qText = (row.getCell(3).text || "").trim(); if (!qText) return;
+    const opts = [4,5,6,7].map(c => (row.getCell(c).text || "").trim()).filter(Boolean);
+    imported.push({ id: "imp_" + idx + "_" + Date.now(), type: (row.getCell(1).text || "Plain").trim(), category: (row.getCell(2).text || "GK").trim(), q: qText, options: opts, correctIndex: L[(row.getCell(8).text || "").trim().toUpperCase()] ?? 0, answer: (row.getCell(9).text || "").trim(), mediaFile: (row.getCell(10).text || "").trim() });
+  });
+  QUESTION_BANK = imported; saveHostState(); renderBank(); alert(`Imported ${imported.length} questions!`);
+}
+
+let bRoundIdx = 0;
+function openBuilder() { bRoundIdx = curRoundIdx; renderBuilder(); renderBank(); document.getElementById("builderModal").classList.remove("hidden"); }
+function closeBuilder() { document.getElementById("builderModal").classList.add("hidden"); selectRound(Math.min(curRoundIdx, GAME_DATA.rounds.length - 1)); saveHostState(); }
+function getUsedIds() { const s = new Set(); GAME_DATA.rounds.forEach(r => r.questions.forEach(q => s.add(q.id))); return s; }
+function renderBank() {
+  const f = document.getElementById("bankFilterType").value, used = getUsedIds();
+  const list = QUESTION_BANK.filter(q => f === "ALL" || (q.type || "Plain").toLowerCase() === f.toLowerCase());
+  document.getElementById("bankCount").textContent = list.length;
+  document.getElementById("bankList").innerHTML = list.map(q => `<div class="q-card"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;"><input type="checkbox" class="bank-chk" value="${q.id}" style="width:auto;" /><span><b>[${q.type}]</b> ${q.q} ${used.has(q.id) ? '<span style="color:var(--accent);font-size:.75rem;">(Used)</span>' : ''}</span></label></div>`).join("") || "<p style='color:var(--muted)'>No matching questions.</p>";
+}
+function addSelectedBankToRound() { Array.from(document.querySelectorAll(".bank-chk:checked")).forEach(c => { const q = QUESTION_BANK.find(x => x.id === c.value); if (q) GAME_DATA.rounds[bRoundIdx].questions.push(q); }); saveHostState(); renderBuilder(); renderBank(); }
+function addRandomUnused() {
+  const n = parseInt(document.getElementById("randCount").value, 10) || 5, f = document.getElementById("bankFilterType").value, used = getUsedIds();
+  const pool = QUESTION_BANK.filter(q => !used.has(q.id) && (f === "ALL" || (q.type || "Plain").toLowerCase() === f.toLowerCase()));
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random()*(i+1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  pool.slice(0, n).forEach(q => GAME_DATA.rounds[bRoundIdx].questions.push(q));
+  saveHostState(); renderBuilder(); renderBank();
+}
+function renderBuilder() {
+  document.getElementById("builderRoundsList").innerHTML = GAME_DATA.rounds.map((r, i) => `<div class="round-tab ${i === bRoundIdx ? 'active' : ''}" onclick="bRoundIdx=${i};renderBuilder()"><span style="font-size:.85rem;font-weight:700;">${r.name}</span>${GAME_DATA.rounds.length > 1 ? `<button class="btn-red" style="padding:2px 6px;font-size:.7rem;" onclick="event.stopPropagation();GAME_DATA.rounds.splice(${i},1);bRoundIdx=0;renderBuilder();">✕</button>` : ""}</div>`).join("");
+  const r = GAME_DATA.rounds[bRoundIdx];
+  document.getElementById("bRoundName").value = r.name; document.getElementById("bRoundMode").value = r.mode;
+  document.getElementById("bPts").value = r.points; document.getElementById("bMinus").value = r.minus;
+  document.getElementById("bPassPts").value = r.passPoints || 0; document.getElementById("bTimer").value = r.timer;
+  document.getElementById("builderQList").innerHTML = r.questions.map((q, qi) => `<div class="q-card"><span>${qi+1}. <b>[${q.type||'Plain'}]</b> ${q.q}</span><button class="btn-red" style="padding:3px 7px;font-size:.75rem;" onclick="GAME_DATA.rounds[${bRoundIdx}].questions.splice(${qi},1);renderBuilder();renderBank();">🗑️</button></div>`).join("");
+}
+function updateRoundMeta() {
+  const r = GAME_DATA.rounds[bRoundIdx];
+  r.name = document.getElementById("bRoundName").value || "Round"; r.mode = document.getElementById("bRoundMode").value;
+  r.points = parseInt(document.getElementById("bPts").value, 10) || 0; r.minus = parseInt(document.getElementById("bMinus").value, 10) || 0;
+  r.passPoints = parseInt(document.getElementById("bPassPts").value, 10) || 0; r.timer = parseInt(document.getElementById("bTimer").value, 10) || 15;
+  saveHostState(); renderBuilder();
+}
+function addNewRound() { GAME_DATA.rounds.push({ name: "Round " + (GAME_DATA.rounds.length+1), mode: "all", points: 10, minus: 5, passPoints: 5, timer: 20, questions: [] }); bRoundIdx = GAME_DATA.rounds.length-1; saveHostState(); renderBuilder(); }
+
+/* ===================== MOBILE (TEAM REMOTE & FULL HOST CONTROLLER) ===================== */
+let hostConn = null, myTeam = "", myRoom = "", joinMode = "player";
+function showJoin(mode) {
+  joinMode = mode; role = mode;
+  document.getElementById("landing").classList.add("hidden");
+  document.getElementById("joinCard").classList.remove("hidden");
+  document.getElementById("joinTitle").textContent = mode === "hostRemote" ? "👑 Host Controller" : "📱 Join Quiz Room";
+  document.getElementById("joinNameWrap").classList.toggle("hidden", mode === "hostRemote");
+  document.getElementById("joinPinWrap").classList.toggle("hidden", mode !== "hostRemote");
+}
+function connectMobile() {
+  myRoom = document.getElementById("joinCode").value.trim().toUpperCase();
+  myTeam = document.getElementById("joinName").value.trim();
+  if (!myRoom || (joinMode === "player" && !myTeam)) return alert("Fill in required fields.");
+  document.getElementById("joinStatus").textContent = "Connecting...";
+  peer = new Peer(PEER_CFG);
+  peer.on("open", () => {
+    hostConn = peer.connect("mq-" + myRoom);
+    hostConn.on("open", () => {
+      if (joinMode === "hostRemote") hostConn.send({ type: "hostRemoteJoin", pin: document.getElementById("joinPin").value });
+      else hostConn.send({ type: "join", team: myTeam });
+    });
+    hostConn.on("data", handleMobileMsg);
+  });
+}
+function handleMobileMsg(msg) {
+  if (msg.type === "pinError") return alert("Wrong Host PIN!");
+  if (msg.type === "hostRemoteOk") { document.getElementById("joinCard").classList.add("hidden"); document.getElementById("hostRemoteGame").classList.remove("hidden"); return; }
+  if (msg.type === "hostSync") {
+    const sel = document.getElementById("hrRoundSelect");
+    sel.innerHTML = msg.rounds.map(r => `<option value="${r.idx}" ${r.idx === msg.curRoundIdx ? 'selected' : ''}>${r.name}</option>`).join("");
+    document.getElementById("hrMeta").textContent = `Q ${msg.qNum} / ${msg.totalQ}`;
+    document.getElementById("hrQText").textContent = msg.qText;
+    document.getElementById("hrSecretAns").textContent = "🔑 Answer: " + msg.answer;
+    document.getElementById("hrMediaBtn").classList.toggle("hidden", !msg.hasMedia);
+    document.getElementById("hrActiveControls").classList.toggle("hidden", !msg.activeTeam);
+    document.getElementById("hrActiveLabel").textContent = "Active: " + msg.activeTeam;
+    document.getElementById("hrPassBtn").classList.toggle("hidden", !msg.canPass);
+    document.getElementById("hrLightningBox").classList.toggle("hidden", !msg.isLightning);
+    if (msg.isLightning) {
+      document.getElementById("hrLightningSelect").innerHTML = msg.teams.map(t => `<option value="${t.id}">${t.name}</option>`).join("");
+    }
+    document.getElementById("hrSubsList").innerHTML = msg.submissions.length
+      ? msg.submissions.map(s => `<div class="sub-row"><span><b>${s.teamName}:</b> ${s.display}</span>${s.isOpen ? `<div><button class="btn-green" style="padding:3px 7px;font-size:.75rem;" onclick="sendHostCmd('manualAdj',{teamId:'${s.teamId}',delta:${msg.points}})">✓</button> <button class="btn-red" style="padding:3px 7px;font-size:.75rem;" onclick="sendHostCmd('manualAdj',{teamId:'${s.teamId}',delta:-${msg.minus}})">✗</button></div>` : ""}</div>`).join("")
+      : "No answers yet.";
+    document.getElementById("hrTeamsList").innerHTML = msg.teams.length
+      ? msg.teams.map((t, i) => `<div class="sub-row"><span><span class="status-dot ${t.online?'dot-on':'dot-off'}"></span><b>#${i+1} ${t.name}</b> (${t.score})${t.tabAlert ? `<span class="cheat-badge" onclick="sendHostCmd('clearTab',{teamId:'${t.id}'})">⚠️ TAB</span>` : ""}</span><div><button class="btn-ghost" style="padding:2px 6px;font-size:.75rem;" onclick="sendHostCmd('manualAdj',{teamId:'${t.id}',delta:5})">+5</button> <button class="btn-ghost" style="padding:2px 6px;font-size:.75rem;" onclick="sendHostCmd('manualAdj',{teamId:'${t.id}',delta:-5})">-5</button></div></div>`).join("")
+      : "No teams yet.";
+    return;
+  }
+  if (msg.type === "joined") {
+    document.getElementById("joinCard").classList.add("hidden"); document.getElementById("playerGame").classList.remove("hidden");
+    document.getElementById("pTeamName").textContent = msg.team; document.getElementById("pScore").textContent = msg.score;
+  }
+  else if (msg.type === "score") document.getElementById("pScore").textContent = msg.score;
+  else if (msg.type === "gradeResult") {
+    document.getElementById("pScore").textContent = msg.score;
+    msg.correct ? AudioFX.correct() : AudioFX.wrong();
+    document.body.classList.remove("flash-ok","flash-no"); void document.body.offsetWidth;
+    document.body.classList.add(msg.correct ? "flash-ok" : "flash-no");
+    document.getElementById("pBanner").textContent = msg.correct ? `✅ CORRECT! (+${msg.delta})` : `❌ WRONG! (${msg.delta})`;
+  }
+  else if (msg.type === "idle") { hideP(); document.getElementById("pBanner").textContent = msg.msg || "👀 LOOK AT THE TV"; }
+  else if (msg.type === "buzzLocked") {
+    document.getElementById("pBuzzBtn").disabled = true;
+    document.getElementById("pBanner").textContent = msg.winner === myTeam ? "🚨 YOU BUZZED FIRST! SPEAK!" : `🔒 ${msg.winner} BUZZED FIRST!`;
+  }
+  else if (msg.type === "question") {
+    hideP();
+    if (msg.mode === "lightning") { document.getElementById("pBanner").textContent = "⚡ LIGHTNING — SPEAK OUT LOUD!"; return; }
+    if (msg.mode === "buzzer") { document.getElementById("pBanner").textContent = "👀 WATCH TV & BUZZ!"; document.getElementById("pBuzzerArea").classList.remove("hidden"); document.getElementById("pBuzzBtn").disabled = false; return; }
+    if (!msg.isMyTurn) { document.getElementById("pBanner").textContent = "⏳ OTHER TEAM'S TURN — WATCH TV!"; return; }
+    document.getElementById("pBanner").textContent = msg.mode === "pass" ? "🎯 YOUR TURN! SPEAK OR PASS" : "👀 LOOK AT TV & TAP ANSWER";
+    if (msg.optionCount > 0) {
+      for (let i = 0; i < 4; i++) { const b = document.getElementById("rBtn"+i); b.classList.toggle("hidden", i >= msg.optionCount); b.disabled = false; b.classList.remove("selected"); }
+      document.getElementById("pMcqArea").classList.remove("hidden");
+    } else if (msg.allowText) { document.getElementById("pTextInput").value = ""; document.getElementById("pTextArea").classList.remove("hidden"); }
+    if (msg.canPass) document.getElementById("pPassArea").classList.remove("hidden");
+  }
+}
+function hideP() { ["pBuzzerArea","pMcqArea","pTextArea","pPassArea"].forEach(id => document.getElementById(id).classList.add("hidden")); }
+function sendHostCmd(cmd, payload) { if (hostConn?.open) hostConn.send({ type: "hostCmd", cmd, payload }); }
+function sendBuzz() { if (hostConn?.open) { hostConn.send({ type: "buzz", team: myTeam }); document.getElementById("pBuzzBtn").disabled = true; } }
+function sendMcq(i, btn) { if (!hostConn?.open) return; hostConn.send({ type: "answer", team: myTeam, value: i }); document.querySelectorAll(".remote-btn").forEach(b => b.disabled = true); btn.classList.add("selected"); document.getElementById("pPassArea").classList.add("hidden"); document.getElementById("pBanner").textContent = "🔒 ANSWER LOCKED!"; }
+function sendTextAnswer() { const v = document.getElementById("pTextInput").value.trim(); if (!v || !hostConn?.open) return; hostConn.send({ type: "answer", team: myTeam, value: v }); hideP(); document.getElementById("pBanner").textContent = "🔒 ANSWER LOCKED!"; }
+function sendPass() { if (hostConn?.open) { hostConn.send({ type: "pass", team: myTeam }); hideP(); document.getElementById("pBanner").textContent = "↪ PASSED"; } }
+document.addEventListener("visibilitychange", () => { if (role === "player" && hostConn?.open) hostConn.send({ type: "tabSwitch", team: myTeam, away: document.hidden }); });
+</script>
+</body>
+</html>
