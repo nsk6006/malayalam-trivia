@@ -437,73 +437,20 @@
 <div id="builderModal" class="overlay-bg hidden">
   <div class="modal">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-      <h3 style="margin:0;color:var(--accent);">⚙️ Rounds & Excel Question Bank</h3>
+      <h3 style="margin:0;color:var(--accent);">⚙️ Questions from Excel</h3>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
         <button class="btn-green" onclick="downloadExcelTemplate()">📥 Excel Template</button>
         <label class="btn-blue" style="padding:9px 12px;border-radius:10px;cursor:pointer;font-weight:700;font-size:.88rem;">
           ⬆️ Import Excel
-          <input type="file" accept=".xlsx" class="hidden" onchange="importExcel(this.files[0])">
+          <input type="file" accept=".xlsx" class="hidden" onchange="importExcel(this.files[0]); this.value=''">
         </label>
         <button class="btn-ghost" onclick="exportExcel()">⬇️ Export Excel</button>
         <button class="btn-primary" onclick="closeBuilder()">✓ Done</button>
       </div>
     </div>
 
-    <div class="builder-grid">
-      <div>
-        <div id="builderRoundsList"></div>
-        <button class="btn-blue" style="width:100%;margin-top:6px;" onclick="addNewRound()">+ Add Round</button>
-      </div>
-      <div>
-        <div style="background:#0f172a;padding:12px;border-radius:10px;margin-bottom:12px;border:1px solid #1e293b;">
-          <div class="form-row">
-            <div><label class="lbl">Round Name</label><input id="bRoundName" onchange="updateRoundMeta()" /></div>
-            <div><label class="lbl">Mode</label>
-              <select id="bRoundMode" onchange="updateRoundMeta()">
-                <option value="all">All Teams (MCQ)</option>
-                <option value="pass">Pass / Bounce</option>
-                <option value="double">Double Pass (2-Part |)</option>
-                <option value="buzzer">Buzzer Round</option>
-                <option value="rapid">Rapid Count (Actor Films)</option>
-                <option value="anthakshari">Anthakshari</option>
-                <option value="memory">Memory Round (Scene Once)</option>
-                <option value="match">Match the Following (=)</option>
-              </select>
-            </div>
-          </div>
-          <div class="form-row-4">
-            <div><label class="lbl">Correct (+)</label><input type="number" id="bPts" onchange="updateRoundMeta()" /></div>
-            <div><label class="lbl">Wrong (-)</label><input type="number" id="bMinus" onchange="updateRoundMeta()" /></div>
-            <div><label class="lbl">Pass (+)</label><input type="number" id="bPassPts" onchange="updateRoundMeta()" /></div>
-            <div><label class="lbl">Timer (s)</label><input type="number" id="bTimer" onchange="updateRoundMeta()" /></div>
-          </div>
-          <div id="fairnessBadge" class="fair-ok"></div>
-        </div>
-
-        <div style="background:#1c2541;padding:12px;border-radius:10px;margin-bottom:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-            <b style="color:var(--accent);">📚 Question Bank (<span id="bankCount">0</span>)</b>
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <select id="bankFilterType" style="width:auto;padding:5px 8px;" onchange="renderBank()">
-                <option value="ALL">All Types</option>
-                <option value="Plain">Plain</option><option value="Image">Image</option>
-                <option value="Audio">Audio</option><option value="Music">Music</option>
-                <option value="Video">Video</option><option value="MutedVideo">MutedVideo</option>
-                <option value="TWOPART">2-Part Only (|)</option>
-                <option value="MATCH">Match Only (=)</option>
-              </select>
-              <input type="number" id="randCount" value="4" min="1" style="width:54px;padding:5px;" />
-              <button class="btn-purple" style="padding:6px 10px;font-size:.8rem;" onclick="addRandomUnused()">🎲 Random Unused</button>
-              <button class="btn-green" style="padding:6px 10px;font-size:.8rem;" onclick="addSelectedBankToRound()">+ Add Checked</button>
-            </div>
-          </div>
-          <div id="bankList" style="max-height:175px;overflow:auto;"></div>
-        </div>
-
-        <h4 style="margin:0 0 8px;">Questions Assigned to This Round</h4>
-        <div id="builderQList"></div>
-      </div>
-    </div>
+    <p style="color:var(--muted)">Import your Excel file. The <b>Category</b> column is the round name, in the order it first appears.</p>
+    <div id="builderList" style="max-height:60vh;overflow:auto;text-align:left;"></div>
   </div>
 </div>
 
@@ -1112,6 +1059,49 @@ function playRevealClip() {
   renderMediaInto(boxId, target, "", false, true);
 }
 
+function startChampionReveal() {
+  const sorted = Object.values(teams).sort((a,b) => b.score - a.score);
+  ["revealOverlay","breakOverlay"].forEach(id => document.getElementById(id).classList.add("hidden"));
+  document.getElementById("champOverlay").classList.remove("hidden");
+  ["pod1","pod2","pod3"].forEach(id => document.getElementById(id).classList.remove("show"));
+  document.getElementById("champTitle").textContent = "🥁 Drumroll... 3"; AudioFX.countdownBeep(3);
+  setTimeout(() => { document.getElementById("champTitle").textContent = "🥁 Drumroll... 2"; AudioFX.countdownBeep(2); }, 900);
+  setTimeout(() => { document.getElementById("champTitle").textContent = "🥁 Drumroll... 1"; AudioFX.countdownBeep(1); }, 1800);
+  setTimeout(() => { if (sorted[2]) { document.getElementById("pod3Name").textContent = sorted[2].name; document.getElementById("pod3Score").textContent = sorted[2].score + " pts"; document.getElementById("pod3").classList.add("show"); } }, 2600);
+  setTimeout(() => { if (sorted[1]) { document.getElementById("pod2Name").textContent = sorted[1].name; document.getElementById("pod2Score").textContent = sorted[1].score + " pts"; document.getElementById("pod2").classList.add("show"); } }, 3600);
+  setTimeout(() => {
+    const w = sorted[0];
+    document.getElementById("champTitle").textContent = w ? `🏆 ${w.name} ARE THE CHAMPIONS!` : "🏆 GAME OVER!";
+    if (w) { document.getElementById("pod1Name").textContent = w.name; document.getElementById("pod1Score").textContent = w.score + " pts"; document.getElementById("pod1").classList.add("show"); }
+    AudioFX.fanfare(); launchConfetti();
+  }, 4900);
+}
+function launchConfetti() {
+  const c = document.getElementById("confettiCanvas"); c.classList.remove("hidden");
+  c.width = innerWidth; c.height = innerHeight; const ctx = c.getContext("2d");
+  const pcs = Array.from({length: 120}, () => ({ x: Math.random()*c.width, y: -20 - Math.random()*200, s: 6+Math.random()*6, vy: 3+Math.random()*4, vx: (Math.random()-.5)*3, col: ["#f59e0b","#10b981","#3b82f6","#ef4444","#a855f7"][Math.floor(Math.random()*5)] }));
+  let f = 0; (function loop() { ctx.clearRect(0,0,c.width,c.height); pcs.forEach(p => { p.x += p.vx; p.y += p.vy; ctx.fillStyle = p.col; ctx.fillRect(p.x, p.y, p.s, p.s); }); if (++f < 180) requestAnimationFrame(loop); else c.classList.add("hidden"); })();
+}
+
+function renderSubmissions() {
+  const box = document.getElementById("submissionsBox"), r = GAME_DATA.rounds[curRoundIdx];
+  if (r.mode === "buzzer") { box.innerHTML = buzzQueue.length ? buzzQueue.map((k, i) => `<div class="sub-row"><b>#${i+1} ${teams[k]?.name}</b></div>`).join("") : "Waiting for buzzes..."; return; }
+  const keys = Object.keys(submissions);
+  box.innerHTML = keys.length ? keys.map(k => `<div class="sub-row"><b>${teams[k]?.name}</b><span style="color:#6ee7b7;">🔒 Locked In</span></div>`).join("") : "Waiting for teams...";
+}
+
+function renderLeaderboard() {
+  const lb = document.getElementById("leaderboard"), sorted = Object.entries(teams).sort((a,b) => b[1].score - a[1].score);
+  if (!sorted.length) { lb.textContent = "No teams connected yet."; return; }
+  const r = GAME_DATA.rounds[curRoundIdx];
+  lb.innerHTML = sorted.map(([key, t], i) => `
+    <div class="lb-item ${['pass','double','anthakshari','rapid','memory'].includes(r?.mode) && teamOrder[passIndex] === key ? 'active-turn' : ''}">
+      <div><span class="status-dot ${t.online ? 'dot-on' : 'dot-off'}"></span><b>#${i+1} ${t.name}</b></div>
+      <span class="lb-score">${t.score}</span>
+    </div>`).join("");
+}
+function clearTab(id) { const t = getTeamById(id); if (t) { t.tabAlert = false; syncHostRemotes(); } }
+function manualAdj(id, d) { const t = getTeamById(id); if (t) { t.score += d; renderLeaderboard(); if (t.conn?.open) t.conn.send({ type: "score", score: t.score }); saveHostState(); syncHostRemotes(); } }
 function loadMediaFolder(files) { Array.from(files).forEach(f => mediaMap[f.name.toLowerCase()] = URL.createObjectURL(f)); alert(`Loaded ${files.length} local media files!`); }
 
 /* ===================== EXCEL IMPORT (FIXED HYPERLINK EXTRACTION) ===================== */
@@ -1169,14 +1159,15 @@ async function importExcel(file) {
     });
   });
   QUESTION_BANK = imported;
-  if (imported.length && confirm("Build rounds automatically from the Category column? This replaces the current rounds.")) { roundsFromCategories(); renderBuilder(); }
-  saveHostState(); renderBank(); alert(`Imported ${imported.length} questions!`);
+  if (!imported.length) return alert("No questions found. Put them on the first sheet, below the header row.");
+  QUESTION_BANK = imported; roundsFromCategories(); selectRound(0); renderBuilder();
+  alert(`Imported ${imported.length} questions into ${GAME_DATA.rounds.length} rounds!`);
 }
 
 let bRoundIdx = 0;
 function roundsFromCategories() {
   const groups = new Map();
-  QUESTION_BANK.forEach(q => { const k = q.category.trim(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q); });
+  QUESTION_BANK.forEach(q => { const k = String(q.category).trim(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q); });
   GAME_DATA.rounds = [...groups].map(([name, questions]) => {
     const f = questions[0], mode = /antha/i.test(name) ? "anthakshari" : /buzz/i.test(name) ? "buzzer" : /rapid/i.test(name) ? "rapid" : /memory/i.test(name) ? "memory"
       : /match/i.test(name) || f.options.some(o => o.includes("=")) ? "match" : /double|2.?part/i.test(name) || f.q.includes("|") ? "double"
@@ -1186,50 +1177,16 @@ function roundsFromCategories() {
   });
   bRoundIdx = curRoundIdx = 0;
 }
-function openBuilder() { bRoundIdx = curRoundIdx; renderBuilder(); renderBank(); document.getElementById("builderModal").classList.remove("hidden"); }
-function closeBuilder() { document.getElementById("builderModal").classList.add("hidden"); selectRound(Math.min(curRoundIdx, GAME_DATA.rounds.length - 1)); saveHostState(); }
-function getUsedIds() { const s = new Set(); GAME_DATA.rounds.forEach(r => r.questions.forEach(q => s.add(q.id))); return s; }
-function renderBank() {
-  const f = document.getElementById("bankFilterType").value, used = getUsedIds();
-  const list = QUESTION_BANK.filter(q => {
-    if (f === "ALL") return true;
-    if (f === "TWOPART") return q.q.includes("|");
-    if (f === "MATCH") return q.options?.some(o => o.includes("="));
-    return (q.type || "Plain").toLowerCase() === f.toLowerCase();
-  });
-  document.getElementById("bankCount").textContent = list.length;
-  document.getElementById("bankList").innerHTML = list.map(q => `<div class="q-card"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;flex:1;"><input type="checkbox" class="bank-chk" value="${q.id}" style="width:auto;" /><span><b>[${q.type}]</b> ${q.q} ${used.has(q.id) ? '<span style="color:var(--accent);font-size:.75rem;">(Used)</span>' : ''}</span></label></div>`).join("") || "<p style='color:var(--muted)'>No matching questions.</p>";
-}
-function addSelectedBankToRound() { Array.from(document.querySelectorAll(".bank-chk:checked")).forEach(c => { const q = QUESTION_BANK.find(x => x.id === c.value); if (q) GAME_DATA.rounds[bRoundIdx].questions.push(q); }); saveHostState(); renderBuilder(); renderBank(); }
-function addRandomUnused() {
-  const n = parseInt(document.getElementById("randCount").value, 10) || 4, f = document.getElementById("bankFilterType").value, used = getUsedIds();
-  const pool = QUESTION_BANK.filter(q => !used.has(q.id) && (f === "ALL" || (f === "TWOPART" && q.q.includes("|")) || (f === "MATCH" && q.options?.some(o => o.includes("="))) || (q.type || "Plain").toLowerCase() === f.toLowerCase()));
-  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random()*(i+1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  pool.slice(0, n).forEach(q => GAME_DATA.rounds[bRoundIdx].questions.push(q));
-  saveHostState(); renderBuilder(); renderBank();
-}
+function openBuilder() { renderBuilder(); document.getElementById("builderModal").classList.remove("hidden"); }
+function closeBuilder() { document.getElementById("builderModal").classList.add("hidden"); }
 function renderBuilder() {
-  document.getElementById("builderRoundsList").innerHTML = GAME_DATA.rounds.map((r, i) => `<div class="round-tab ${i === bRoundIdx ? 'active' : ''}" onclick="bRoundIdx=${i};renderBuilder()"><span style="font-size:.85rem;font-weight:700;">R${i+1}: ${r.name}</span>${GAME_DATA.rounds.length > 1 ? `<button class="btn-red" style="padding:2px 6px;font-size:.7rem;" onclick="event.stopPropagation();GAME_DATA.rounds.splice(${i},1);bRoundIdx=0;renderBuilder();">✕</button>` : ""}</div>`).join("");
-  const r = GAME_DATA.rounds[bRoundIdx];
-  document.getElementById("bRoundName").value = r.name; document.getElementById("bRoundMode").value = r.mode;
-  document.getElementById("bPts").value = r.points; document.getElementById("bMinus").value = r.minus;
-  document.getElementById("bPassPts").value = r.passPoints || 0; document.getElementById("bTimer").value = r.timer || 30;
-  const fb = document.getElementById("fairnessBadge"), tc = teamOrder.length;
-  if (tc > 0 && ["pass","double","anthakshari","rapid","memory"].includes(r.mode)) {
-    const qc = r.questions.length;
-    if (qc > 0 && qc % tc === 0) { fb.className = "fair-ok"; fb.textContent = `✅ Fair: ${qc / tc} turn(s) per team (${tc} teams)`; }
-    else { fb.className = "fair-warn"; fb.textContent = `⚠️ Uneven for ${tc} teams (${qc} Qs) — make it a multiple of ${tc}`; }
-  } else fb.textContent = "";
-  document.getElementById("builderQList").innerHTML = r.questions.map((q, qi) => `<div class="q-card"><span>${qi+1}. <b>[${q.type||'Plain'}]</b> ${q.q}</span><button class="btn-red" style="padding:3px 7px;font-size:.75rem;" onclick="GAME_DATA.rounds[${bRoundIdx}].questions.splice(${qi},1);renderBuilder();renderBank();">🗑️</button></div>`).join("");
+  const esc = t => String(t).replace(/</g, "&lt;"), n = teamOrder.length;
+  document.getElementById("builderList").innerHTML = GAME_DATA.rounds.map((r, i) => {
+    const c = r.questions.length, turns = ["pass","double","anthakshari","rapid","memory"].includes(r.mode);
+    return `<h4 style="color:var(--accent)">Round ${i+1}: ${esc(r.name)} (${r.mode}, ${c} questions${turns && n ? (c % n ? " ⚠️ uneven turns" : " ✅ fair") : ""})</h4>` +
+      r.questions.map((q, k) => `<div class="q-card"><span>${k+1}. ${esc(q.q)} ${q.mediaFile ? "🎬 " + esc(q.mediaFile) : ""}</span></div>`).join("");
+  }).join("");
 }
-function updateRoundMeta() {
-  const r = GAME_DATA.rounds[bRoundIdx];
-  r.name = document.getElementById("bRoundName").value || "Round"; r.mode = document.getElementById("bRoundMode").value;
-  r.points = parseInt(document.getElementById("bPts").value, 10) || 0; r.minus = parseInt(document.getElementById("bMinus").value, 10) || 0;
-  r.passPoints = parseInt(document.getElementById("bPassPts").value, 10) || 0; r.timer = parseInt(document.getElementById("bTimer").value, 10) || 30;
-  saveHostState(); renderBuilder();
-}
-function addNewRound() { GAME_DATA.rounds.push({ name: "New Round", mode: "pass", points: 10, minus: 5, passPoints: 5, timer: 30, questions: [] }); bRoundIdx = GAME_DATA.rounds.length-1; saveHostState(); renderBuilder(); }
 
 /* ===================== MOBILE (TEAM REMOTE & HOST CONTROLLER) ===================== */
 let hostConn = null, myTeam = "", myRoom = "", joinMode = "player", myMatchPicks = [];
