@@ -393,35 +393,7 @@
 </div>
 
 <script>
-/* MOBILE DATA: create a free account at metered.ca (Open Relay, TURN), copy the "credentials" API link with your apiKey, and paste it between the quotes. */
-const TURN_API_URL = "";
 const PEER_CFG = { config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] } };
-async function loadTurn() {
-  const list = PEER_CFG.config.iceServers;
-  if (TURN_API_URL) {
-    try { const res = await fetch(TURN_API_URL, { signal: AbortSignal.timeout(6000) }); if (res.ok) { list.push(...await res.json()); return; } } catch {}
-  }
-  try {
-    const enc = new TextEncoder(), user = (Math.floor(Date.now()/1000) + 86400) + ":trivia";
-    const key = await crypto.subtle.importKey("raw", enc.encode("openrelayprojectsecret"), { name: "HMAC", hash: "SHA-1" }, false, ["sign"]);
-    const sig = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(user)))));
-    const h = "staticauth.openrelay.metered.ca";
-    list.push({ urls: [`turn:${h}:80`, `turn:${h}:443`, `turn:${h}:443?transport=tcp`, `turns:${h}:443?transport=tcp`], username: user, credential: sig });
-  } catch {}
-}
-const turnReady = loadTurn();
-async function testRelay() {
-  await turnReady;
-  return new Promise(done => {
-    try {
-      const pc = new RTCPeerConnection({ ...PEER_CFG.config, iceTransportPolicy: "relay" });
-      const end = ok => { done(ok); pc.close(); };
-      const t = setTimeout(() => end(false), 8000);
-      pc.onicecandidate = e => { if (e.candidate?.candidate) { clearTimeout(t); end(true); } };
-      pc.createDataChannel("t"); pc.createOffer().then(o => pc.setLocalDescription(o));
-    } catch { done(false); }
-  });
-}
 
 const HOST_PIN = "1234";
 let QUESTION_BANK = [
@@ -634,15 +606,11 @@ function initHost(isRestore) {
     roomCode = Array.from({length: 4}, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(Math.random()*24)]).join("");
   }
   startHostPeer(roomCode);
-  const note = document.createElement("div"); note.style.cssText = "font-size:.85rem;margin-top:6px"; note.textContent = "📶 Checking mobile data relay…";
-  document.getElementById("roomCodeDisplay").parentElement.parentElement.appendChild(note);
-  testRelay().then(ok => note.textContent = ok ? "📶 Mobile data relay: working ✅" : "📶 Mobile data relay: NOT working ❌ Phones must use the TV's Wi-Fi.");
   selectRound(curRoundIdx, true);
   renderLeaderboard(); saveHostState();
 }
 
-async function startHostPeer(code) {
-  await turnReady;
+function startHostPeer(code) {
   document.getElementById("roomCodeDisplay").textContent = code;
   document.getElementById("qrCodeLabel").textContent = "Room: " + code;
   const joinUrl = window.location.href.split("?")[0] + "?room=" + code;
@@ -650,6 +618,10 @@ async function startHostPeer(code) {
   new QRCode(document.getElementById("qrBox"), { text: joinUrl, width: 112, height: 112 });
   if (peer) peer.destroy();
   peer = new Peer("mq-" + code, PEER_CFG);
+  const status = t => document.getElementById("qrCodeLabel").textContent = `Room: ${code} ${t}`;
+  status("⏳ connecting…");
+  peer.on("open", () => status("✅ online"));
+  peer.on("error", e => status(`❌ ${e.type}`));
   peer.on("connection", conn => {
     conn.on("data", data => handleHostMessage(conn, data));
     conn.on("close", () => {
@@ -695,7 +667,7 @@ function handleHostMessage(conn, msg) {
     }
     else if (msg.cmd === "queueCorrect") markRight();
     else if (msg.cmd === "queueWrong") markWrong();
-    else if (msg.cmd === "gradePart") markRight(p.part);
+    else if (msg.cmd === "gradePart") markPart(p.part, p.res);
     else if (msg.cmd === "undoMarks") undoMarks();
     syncHostRemotes(); return;
   }
@@ -751,7 +723,7 @@ function syncHostRemotes() {
   const pendingTxt = Object.entries(marks).map(([id, d]) => `${getTeamById(id)?.name} ${d > 0 ? "+" : ""}${d}`).join(", ");
 
   const payload = {
-    type: "hostSync", scored, done, buzz: buzzQueue.length,
+    type: "hostSync", decided, scored, done, buzz: buzzQueue.length,
     rounds: GAME_DATA.rounds.map((rd, i) => ({ idx: i, name: `Round ${i+1}: ${rd.name}` })),
     curRoundIdx, qNum: curQIdx + 1, totalQ: curQList.length,
     qText: q ? q.q : `Round ${curRoundIdx+1} Intro — Tap Next Question`, answer: ans,
@@ -905,18 +877,14 @@ function showActiveTeamBanner(text, teamId) {
   syncHostRemotes();
 }
 
-let marks = {}, done = false, scored = false;
-function resetMarks() { marks = {}; done = false; scored = false; }
+let marks = {}, decided = {}, done = false, scored = false;
+function resetMarks() { decided = {}; marks = {}; done = false; scored = false; }
 const addMark = (id, d) => marks[id] = (marks[id] || 0) + d;
-function markRight(part) {
+function markRight() {
   const r = GAME_DATA.rounds[curRoundIdx];
   if (done || scored || !activeTeamId) return;
   const pts = passPassedCount > 0 && r.passPoints ? r.passPoints : r.points;
-  if (twoPartState) {
-    const x = twoPartState[part]; if (!x || x.solvedBy) return;
-    x.solvedBy = getTeamById(activeTeamId).name; renderTwoPartTV();
-    done = twoPartState.every(y => y.solvedBy);
-  } else done = true;
+  done = true;
   addMark(activeTeamId, pts);
   if (done) pauseTimerOnly();
 }
@@ -932,16 +900,26 @@ function markWrong() {
   Object.entries(teams).forEach(([k, t]) => { if (marks[t.id] === undefined) pushQuestionToPlayer(k); });
   questionOpen = true; if (timeLeft > 0) { stopTimer(); runTimerLoop(); }
 }
+function markPart(i, res) {
+  const r = GAME_DATA.rounds[curRoundIdx], x = twoPartState?.[i];
+  if (done || scored || !activeTeamId || !x || x.solvedBy || decided[i]) return;
+  decided[i] = res;
+  if (res === "right") { addMark(activeTeamId, passPassedCount > 0 && r.passPoints ? r.passPoints : r.points); x.solvedBy = getTeamById(activeTeamId).name; AudioFX.chime(); }
+  else if (res === "wrong") addMark(activeTeamId, -r.minus);
+  renderTwoPartTV();
+  if (twoPartState.every(y => y.solvedBy)) { done = true; pauseTimerOnly(); }
+  else if (twoPartState.every((y, k) => y.solvedBy || decided[k])) triggerPass();
+}
 function undoMarks() {
   if (scored) return;
-  marks = {}; done = false; passPassedCount = 0;
+  marks = {}; decided = {}; done = false; passPassedCount = 0;
   if (twoPartState) { twoPartState.forEach(x => x.solvedBy = null); renderTwoPartTV(); }
   const mode = GAME_DATA.rounds[curRoundIdx].mode;
   if (mode === "buzzer") { buzzQueue = []; activeTeamId = null; document.getElementById("activeBanner").classList.add("hidden"); questionOpen = true; Object.keys(teams).forEach(pushQuestionToPlayer); }
   else if (teamOrder.length) { passIndex = curQIdx % teamOrder.length; const t = teams[teamOrder[passIndex]]; showActiveTeamBanner(`🎯 Turn: ${t.name}`, t.id); questionOpen = true; Object.keys(teams).forEach(pushQuestionToPlayer); }
 }
 function triggerPass() {
-  AudioFX.pass(); passPassedCount++;
+  AudioFX.pass(); passPassedCount++; decided = {};
   if (passPassedCount >= teamOrder.length) {
     activeTeamId = null; pauseTimerOnly(); document.getElementById("activeBannerText").textContent = "All teams tried!";
     broadcast({ type: "idle", msg: "All teams tried." }); return;
@@ -1144,15 +1122,16 @@ function showJoin(mode) {
   document.getElementById("joinNameWrap").classList.toggle("hidden", mode === "hostRemote");
   document.getElementById("joinPinWrap").classList.toggle("hidden", mode !== "hostRemote");
 }
-async function connectMobile() {
+function connectMobile() {
   AudioFX.init();
   myRoom = document.getElementById("joinCode").value.trim().toUpperCase();
   myTeam = document.getElementById("joinName").value.trim();
   if (!myRoom || (joinMode === "player" && !myTeam)) return alert("Fill in required fields.");
   document.getElementById("joinStatus").textContent = "Connecting...";
-  await turnReady;
-  setTimeout(() => { if (!joinedOK) document.getElementById("joinStatus").textContent = "Still not connected. Check the room code, or join the same Wi-Fi as the TV."; }, 15000);
+  wantJoin = true; lastTry = Date.now();
+  setTimeout(() => { if (!joinedOK) document.getElementById("joinStatus").textContent = "Still trying. Check the room code, and that this device is on the same Wi-Fi as the TV."; }, 15000);
   peer = new Peer(PEER_CFG);
+  peer.on("error", e => document.getElementById("joinStatus").textContent = e.type === "peer-unavailable" ? "TV room not found. Check the code and that the TV shows ✅ online. Retrying…" : `Connection problem (${e.type}). Retrying…`);
   peer.on("open", () => {
     hostConn = peer.connect("mq-" + myRoom);
     hostConn.on("open", () => {
@@ -1162,7 +1141,7 @@ async function connectMobile() {
     hostConn.on("data", handleMobileMsg);
   });
 }
-let joinedOK = false, lastTry = 0;
+let joinedOK = false, wantJoin = false, lastTry = 0;
 function renderRemote(m) {
   const $ = id => document.getElementById(id);
   const sel = $("hrRoundSelect");
@@ -1184,7 +1163,7 @@ function renderRemote(m) {
     let g = "";
     if (m.activeTeam && !m.done) {
       if (m.mode === "rapid") g = b("➕ 1 Movie", "rapidAdj", "btn-green", ",{delta:1}") + b("➖ 1", "rapidAdj", "btn-red", ",{delta:-1}");
-      else if (m.twoPartState) g = m.twoPartState.map((x, i) => x.solvedBy ? "" : b(`✓ Part ${i+1} right`, "gradePart", "btn-green", `,{part:${i}}`)).join("") + b("✗ Wrong → next team", "queueWrong", "btn-red") + b("↪ Pass → next team", "pass");
+      else if (m.twoPartState) g = m.twoPartState.map((x, i) => `<div style="flex:1 1 100%;font-weight:700">Part ${i+1}: ${x.ans}</div>` + (x.solvedBy ? `<div>✅ ${x.solvedBy}</div>` : m.decided[i] ? `<div>${m.decided[i] === "wrong" ? "✗ Wrong" : "↪ Passed"}</div>` : [["✓ Right","right","btn-green"],["✗ Wrong","wrong","btn-red"],["↪ Pass","pass","btn-ghost"]].map(([t, res, cls]) => `<button class="${cls} hr-big-btn" style="flex:1" onclick="sendHostCmd('gradePart',{part:${i},res:'${res}'})">${t}</button>`).join(""))).join("");
       else if (!["all","match"].includes(m.mode)) g = b("✓ Right", "queueCorrect", "btn-green") + b("✗ Wrong", "queueWrong", "btn-red") + (m.canPass ? b("↪ Pass", "pass") : "");
     }
     if (g) h += `<div style="margin-top:10px;font-weight:800;color:#93c5fd">Answering: ${m.activeTeam}</div>` + row(g);
@@ -1196,7 +1175,7 @@ function renderRemote(m) {
   $("hrTeamsList").innerHTML = m.teams.length ? m.teams.map(t => `<div class="sub-row"><span><span class="status-dot ${t.online ? "dot-on" : "dot-off"}"></span><b>${t.name}</b> <b style="color:var(--accent)">${t.score}</b>${t.tabAlert ? `<span class="cheat-badge" onclick="sendHostCmd('clearTab',{teamId:'${t.id}'})">⚠️ TAB</span>` : ""}</span><div>${[5,-5].map(d => `<button class="btn-ghost" style="padding:4px 10px" onclick="sendHostCmd('manualAdj',{teamId:'${t.id}',delta:${d}})">${d > 0 ? "+" : ""}${d}</button>`).join(" ")}</div></div>`).join("") : "No teams yet.";
 }
 function reconnectMobile() {
-  if (!joinedOK || hostConn?.open || Date.now() - lastTry < 8000) return;
+  if (!wantJoin || hostConn?.open || Date.now() - lastTry < 8000) return;
   lastTry = Date.now();
   try { hostConn?.close(); peer?.destroy(); } catch {}
   connectMobile();
@@ -1205,6 +1184,7 @@ setInterval(reconnectMobile, 3000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) reconnectMobile(); });
 function handleMobileMsg(msg) {
   if (msg.type === "joined" || msg.type === "hostRemoteOk") joinedOK = true;
+  if (msg.type === "pinError") wantJoin = false;
   if (msg.type === "pinError") return alert("Wrong Host PIN!");
   if (msg.type === "hostRemoteOk") { document.getElementById("joinCard").classList.add("hidden"); document.getElementById("hostRemoteGame").classList.remove("hidden"); return; }
   if (msg.type === "hostSync") return renderRemote(msg);
