@@ -4,7 +4,55 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Malayalam Trivia Arena</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+/* Connection layer: every message goes through a free public MQTT server over secure WebSocket,
+   so no direct device-to-device link is needed. Keeps the small "Peer" interface the game uses. */
+const BROKER = "wss://broker.emqx.io:8084/mqtt", ROOT = "mtarena-nsk/v1/";
+const rnd = () => Math.random().toString(36).slice(2, 10);
+class Emitter { constructor() { this.h = {}; } on(e, f) { (this.h[e] ||= []).push(f); } emit(e, a) { (this.h[e] || []).forEach(f => f(a)); } }
+class Conn extends Emitter {
+  constructor(peer, k, to) { super(); Object.assign(this, { peer, k, to, open: false, seen: Date.now() }); peer.conns[k] = this; }
+  post(t, d) { this.peer.post(this.to, { k: this.k, t, d }); }
+  send(d) { if (this.open) this.post("data", d); }
+  close(silent) { if (!this.peer.conns[this.k]) return; delete this.peer.conns[this.k]; if (!silent) this.post("bye"); this.open = false; this.emit("close"); }
+}
+class Peer extends Emitter {
+  constructor(id) {
+    super(); this.isHost = typeof id === "string"; this.id = this.isHost ? id : "c" + rnd(); this.conns = {}; this.destroyed = this.disconnected = false;
+    let first = true;
+    this.client = mqtt.connect(BROKER, { clientId: this.id + "-" + rnd(), reconnectPeriod: 2000, connectTimeout: 8000, keepalive: 20 });
+    this.client.on("connect", () => this.client.subscribe(ROOT + this.id, err => {
+      if (err || this.destroyed) return; this.open = true; if (first || this.isHost) this.emit("open", this.id); first = false;
+    }));
+    this.client.on("error", () => this.emit("error", { type: "network" }));
+    this.client.on("offline", () => this.emit("error", { type: "network" }));
+    this.client.on("message", (topic, raw) => { let m; try { m = JSON.parse(raw.toString()); } catch { return; } this.receive(m); });
+    this.beat = setInterval(() => Object.values(this.conns).forEach(c => {
+      if (c.open && Date.now() - c.seen > 15000) return c.close();
+      if (!this.isHost && c.open) c.post("ping");
+    }), 3000);
+  }
+  post(to, m) { if (!this.destroyed) this.client.publish(ROOT + to, JSON.stringify({ ...m, from: this.id })); }
+  receive(m) {
+    let c = this.conns[m.k];
+    if (m.t === "hello" && this.isHost) { if (!c) { c = new Conn(this, m.k, m.from); c.open = true; this.emit("connection", c); } return c.post("ack"); }
+    if (!c) { if (this.isHost && m.t !== "bye") this.post(m.from, { k: m.k, t: "bye" }); return; }
+    c.seen = Date.now();
+    if (m.t === "ack" && !c.open) { c.open = true; c.emit("open"); }
+    else if (m.t === "data") c.emit("data", m.d);
+    else if (m.t === "ping") c.post("pong");
+    else if (m.t === "bye") c.close(true);
+  }
+  connect(to) {
+    const c = new Conn(this, rnd(), to); c.post("hello");
+    setTimeout(() => { if (!c.open && this.conns[c.k]) { delete this.conns[c.k]; this.emit("error", { type: "peer-unavailable" }); } }, 6000);
+    return c;
+  }
+  reconnect() {}
+  destroy() { Object.values(this.conns).forEach(c => c.close()); this.destroyed = true; clearInterval(this.beat); this.client.end(); }
+}
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://www.youtube.com/iframe_api"></script>
@@ -1129,7 +1177,7 @@ function connectMobile() {
   if (!myRoom || (joinMode === "player" && !myTeam)) return alert("Fill in required fields.");
   document.getElementById("joinStatus").textContent = "Connecting...";
   wantJoin = true; lastTry = Date.now();
-  setTimeout(() => { if (!joinedOK) document.getElementById("joinStatus").textContent = "Still trying. Check the room code, and that this device is on the same Wi-Fi as the TV."; }, 15000);
+  setTimeout(() => { if (!joinedOK) document.getElementById("joinStatus").textContent = "Still trying. Check the room code and that this device has internet."; }, 15000);
   peer = new Peer(PEER_CFG);
   peer.on("error", e => document.getElementById("joinStatus").textContent = e.type === "peer-unavailable" ? "TV room not found. Check the code and that the TV shows ✅ online. Retrying…" : `Connection problem (${e.type}). Retrying…`);
   peer.on("open", () => {
