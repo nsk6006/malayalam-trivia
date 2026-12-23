@@ -57,6 +57,13 @@
   }
   .room-badge { background: #1e293b; border: 1px solid var(--accent); color: var(--accent); padding: 4px 11px; border-radius: 8px; font-weight: 800; letter-spacing: 2px; }
 
+  /* AUDIO UNLOCK BANNER */
+  #audioUnlockBar {
+    background: linear-gradient(90deg, #b45309, #d97706); color: #fff;
+    padding: 12px 16px; border-radius: 12px; font-weight: 800; text-align: center;
+    cursor: pointer; animation: pulse 1.5s infinite;
+  }
+
   /* PURE TV MODE */
   body.pure-tv .setup-only { display: none !important; }
   body.pure-tv .stage { border-color: #26324d; padding: 32px; }
@@ -73,12 +80,25 @@
   .pill { display: inline-block; padding: 5px 14px; border-radius: 999px; font-size: 0.85rem; font-weight: 800; text-transform: uppercase; background: var(--card2); color: var(--accent); }
   .timer-box { font-size: 2.5rem; font-weight: 900; min-width: 92px; text-align: center; padding: 6px 14px; border-radius: 12px; background: #0f172a; border: 2px solid #334155; }
   .timer-danger { border-color: var(--red); color: var(--red); animation: pulse .5s infinite; }
-  @keyframes pulse { 50% { transform: scale(1.08); } }
+  @keyframes pulse { 50% { transform: scale(1.04); } }
   @keyframes popIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
   @keyframes flashGreen { 0%,100% { background: var(--bg); } 40% { background: #064e3b; } }
   @keyframes flashRed { 0%,100% { background: var(--bg); } 40% { background: #7f1d1d; } }
   .flash-ok { animation: flashGreen .9s ease; }
   .flash-no { animation: flashRed .9s ease; }
+
+  /* FULLSCREEN VIDEO OVERLAY ON PLAY */
+  .media-box { text-align: center; }
+  .media-box img, .media-box video, .media-box iframe { max-height: 360px; max-width: 100%; border-radius: 12px; border: 1px solid #334155; }
+  .media-box audio { width: 100%; max-width: 480px; }
+  .media-box.fs-active {
+    position: fixed; inset: 0; z-index: 150; background: #000;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px;
+  }
+  .media-box.fs-active video, .media-box.fs-active iframe {
+    width: 96vw !important; height: 92vh !important; max-height: 92vh !important; border: none; border-radius: 0;
+  }
+  .media-err { background: rgba(239,68,68,.2); border: 1px solid var(--red); color: #fca5a5; padding: 14px; border-radius: 10px; font-weight: 700; margin-top: 8px; }
 
   /* VIBRANT ROUND SPLASH */
   .round-splash {
@@ -91,25 +111,16 @@
   .splash-title { font-size: 3.3rem; font-weight: 900; line-height: 1.1; margin: 0 0 18px; text-shadow: 0 6px 24px rgba(0,0,0,.5); }
   .splash-rules { display: inline-block; background: rgba(0,0,0,.35); padding: 10px 22px; border-radius: 999px; font-size: 1.15rem; font-weight: 700; color: #e2e8f0; border: 1px solid rgba(255,255,255,.15); }
 
-  .break-overlay {
-    position: fixed; inset: 0; z-index: 110;
-    background: radial-gradient(circle at center, #1e293b, #0b0f19);
-    display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px;
-  }
-
+  .break-overlay { position: fixed; inset: 0; z-index: 110; background: radial-gradient(circle at center, #1e293b, #0b0f19); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; }
   .q-text { font-size: 1.95rem; font-weight: 700; line-height: 1.35; }
-  .media-box { text-align: center; }
-  .media-box img, .media-box video, .media-box iframe { max-height: 360px; max-width: 100%; border-radius: 12px; border: 1px solid #334155; }
-  .media-box audio { width: 100%; max-width: 480px; }
   .opts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .opt-card { background: var(--card2); padding: 15px 18px; border-radius: 12px; font-size: 1.2rem; font-weight: 600; border: 2px solid #334155; }
   .active-banner { background: rgba(59,130,246,.22); border: 1px solid var(--blue); padding: 12px 16px; border-radius: 10px; font-weight: 800; font-size: 1.15rem; }
 
-  /* 2-PART, RAPID COUNT & MATCH DISPLAYS ON TV */
   .two-part-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .part-card { background: var(--card2); border: 2px solid #334155; border-radius: 14px; padding: 16px; }
   .part-card.solved { border-color: var(--green); background: rgba(16,185,129,.16); }
-  .rapid-counter { font-size: 5rem; font-weight: 900; color: var(--accent); text-align: center; margin: 10px 0; text-shadow: 0 4px 20px rgba(245,158,11,.35); }
+  .rapid-counter { font-size: 5rem; font-weight: 900; color: var(--accent); text-align: center; margin: 10px 0; }
   .match-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
   .match-col { display: flex; flex-direction: column; gap: 10px; }
   .match-item { background: var(--card2); padding: 14px 16px; border-radius: 10px; font-size: 1.15rem; font-weight: 700; border: 1px solid #334155; }
@@ -143,8 +154,6 @@
   .remote-A { background: #2563eb; } .remote-B { background: #16a34a; } .remote-C { background: #d97706; } .remote-D { background: #7c3aed; }
   .remote-btn.selected { border-color: #fff; transform: scale(0.95); }
   .big-buzzer { width: 100%; height: 220px; border-radius: 24px; font-size: 2.4rem; font-weight: 900; background: radial-gradient(circle at top, #f87171, #dc2626); color: #fff; margin: 10px 0; }
-
-  /* MATCH PHONE CONTROLS */
   .match-phone-row { display: flex; align-items: center; justify-content: space-between; background: #0f172a; padding: 10px; border-radius: 10px; margin-bottom: 8px; }
   .match-chips { display: flex; gap: 6px; }
   .chip-btn { padding: 10px 14px; border-radius: 8px; background: var(--card2); color: #fff; font-weight: 800; border: 2px solid #334155; }
@@ -190,6 +199,8 @@
   <button id="exitPureBtn" class="btn-ghost hidden" onclick="togglePureTV(false)">⚙️ Exit TV Mode</button>
 
   <div class="host-main">
+    <div id="audioUnlockBar" onclick="unlockTVAudio()">🔊 CLICK HERE ONCE TO ENABLE TV MUSIC & SOUND EFFECTS</div>
+
     <div class="topbar setup-only">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span style="font-weight:800;color:var(--accent)">ROOM:</span>
@@ -202,7 +213,7 @@
           <input type="file" id="mediaFolderInput" multiple class="hidden" onchange="loadMediaFolder(this.files)">
         </label>
         <button class="btn-ghost" onclick="openBuilder()">⚙️ Quiz & Excel Bank</button>
-        <button class="btn-ghost" onclick="AudioFX.correct()">🔊 Test Sound</button>
+        <button class="btn-ghost" onclick="unlockTVAudio()">🔊 Test Sound</button>
         <button id="muteBtn" class="btn-ghost" onclick="toggleMute()">🔊 ON</button>
         <button class="btn-primary" onclick="togglePureTV(true)">📺 Enter Pure TV Mode</button>
         <button class="btn-red" style="font-size:.8rem;" onclick="resetGameConfirm()">🔄 Reset</button>
@@ -210,14 +221,12 @@
     </div>
 
     <div class="stage">
-      <!-- VIBRANT ROUND INTRO SLIDE -->
       <div id="roundSplash" class="round-splash">
         <div id="splashNum" class="splash-num">ROUND 1</div>
         <h1 id="splashTitle" class="splash-title">Malayalam Trivia</h1>
         <div id="splashRules" class="splash-rules">READY</div>
       </div>
 
-      <!-- ACTIVE QUESTION STAGE -->
       <div id="questionStage" class="hidden" style="display:flex;flex-direction:column;gap:16px;flex:1;">
         <div class="round-meta">
           <div>
@@ -298,7 +307,7 @@
   <p id="joinStatus" style="color:var(--muted);margin-top:12px;text-align:center;font-size:.9rem;"></p>
 </div>
 
-<!-- TEAM PLAYER REMOTE (ZERO TYPING) -->
+<!-- TEAM PLAYER REMOTE -->
 <div id="playerGame" class="mobile-card hidden">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
     <div><div id="pTeamName" style="font-weight:800;font-size:1.2rem;">Team</div><span id="pConnBadge" style="font-size:.75rem;">🟢 Connected</span></div>
@@ -337,17 +346,16 @@
     <div id="hrPendingNote" class="pending-tag hidden"></div>
   </div>
 
-  <!-- Media-First Controls -->
+  <!-- Media Controls -->
   <div id="hrMediaControls" class="hr-section hidden">
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
       <button id="hrShowQBtn" class="btn-primary hr-big-btn hidden" style="grid-column:span 2;" onclick="sendHostCmd('showQuestion')">👁️ Show Question & Start Timer</button>
-      <button id="hrPlayPauseBtn" class="btn-purple hr-big-btn" onclick="sendHostCmd('toggleMedia')">⏯️ Play / Pause</button>
+      <button id="hrPlayPauseBtn" class="btn-purple hr-big-btn" onclick="sendHostCmd('toggleMedia')">⏯️ Play / Pause (FS)</button>
       <button id="hrReplayBtn" class="btn-blue hr-big-btn" onclick="sendHostCmd('replayClue')">⏪ Replay Clue</button>
       <button id="hrRevealMediaBtn" class="btn-green hr-big-btn hidden" style="grid-column:span 2;" onclick="sendHostCmd('playRevealMedia')">🎵 Play Reveal / Unmute Clip</button>
     </div>
   </div>
 
-  <!-- Standard Active Team Grading (Pass, Buzzer, Memory, Anthakshari) -->
   <div id="hrActiveControls" class="hr-section hidden">
     <div id="hrActiveLabel" style="font-weight:800;margin-bottom:8px;color:#93c5fd;">Active Team</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -357,7 +365,6 @@
     </div>
   </div>
 
-  <!-- 2-Part (No-Spoiler) Grading -->
   <div id="hrTwoPartControls" class="hr-section hidden">
     <div id="hrTwoPartTeam" style="font-weight:800;margin-bottom:8px;color:#93c5fd;">Active Team</div>
     <div id="hrPart1Row" style="margin-bottom:8px;">
@@ -379,7 +386,6 @@
     <button class="btn-blue" style="width:100%;margin-top:8px;" onclick="sendHostCmd('bounceUnsolved')">↪ Bounce Unsolved to Next Team</button>
   </div>
 
-  <!-- Rapid Count (60s Actor Film Naming) -->
   <div id="hrRapidControls" class="hr-section hidden">
     <div id="hrRapidTeam" style="font-weight:800;margin-bottom:8px;color:#93c5fd;">Team</div>
     <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
@@ -388,7 +394,6 @@
     </div>
   </div>
 
-  <!-- Navigation & Core Controls -->
   <div style="display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:10px;">
     <button class="btn-ghost hr-big-btn" onclick="sendHostCmd('prev')">◀ Prev</button>
     <button class="btn-primary hr-big-btn" onclick="sendHostCmd('next')">▶ Next Question</button>
@@ -417,7 +422,7 @@
   </div>
 </div>
 
-<!-- QUIZ BUILDER + EXCEL QUESTION BANK MODAL -->
+<!-- QUIZ BUILDER + EXCEL BANK MODAL -->
 <div id="builderModal" class="overlay-bg hidden">
   <div class="modal">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
@@ -523,11 +528,16 @@ let GAME_DATA = {
   ]
 };
 
-/* ===================== WEB AUDIO SFX ENGINE ===================== */
+/* ===================== BOOSTED WEB AUDIO SFX ENGINE ===================== */
 const AudioFX = {
   ctx: null, muted: false, suspenseInt: null, step: 0,
-  init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === "suspended") this.ctx.resume(); },
-  tone(freq, dur, type = "sine", vol = 0.25, delay = 0) {
+  init() {
+    if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (this.ctx.state === "suspended") this.ctx.resume();
+    const bar = document.getElementById("audioUnlockBar");
+    if (bar && this.ctx.state === "running") bar.classList.add("hidden");
+  },
+  tone(freq, dur, type = "sine", vol = 0.45, delay = 0) {
     if (this.muted) return; this.init();
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, this.ctx.currentTime + delay);
@@ -538,27 +548,28 @@ const AudioFX = {
   },
   startSuspense() {
     this.stopSuspense(); if (this.muted) return; this.step = 0;
-    const notes = [110, 110, 116.5, 110, 130.8, 110, 116.5, 98];
+    const notes = [146.8, 146.8, 155.6, 146.8, 174.6, 146.8, 155.6, 130.8];
     this.suspenseInt = setInterval(() => {
-      this.tone(notes[this.step % notes.length], 0.35, "triangle", 0.15);
-      if (this.step % 2 === 0) this.tone(820, 0.03, "sine", 0.05);
+      this.tone(notes[this.step % notes.length], 0.35, "triangle", 0.32);
+      if (this.step % 2 === 0) this.tone(920, 0.04, "sine", 0.14);
       this.step++;
     }, 500);
   },
   stopSuspense() { if (this.suspenseInt) { clearInterval(this.suspenseInt); this.suspenseInt = null; } },
-  countdownBeep(sec) { const f = { 5: 440, 4: 523, 3: 622, 2: 740, 1: 880 }[sec] || 440; this.tone(f, 0.14, "sawtooth", 0.2); if (sec <= 2) this.tone(f * 1.25, 0.12, "square", 0.16, 0.18); },
-  timeUp() { this.stopSuspense(); this.tone(220, 0.5, "sawtooth", 0.28); this.tone(175, 0.6, "sawtooth", 0.28, 0.15); },
-  correct() { this.tone(523.25, 0.14, "triangle", 0.26, 0); this.tone(659.25, 0.14, "triangle", 0.26, 0.1); this.tone(783.99, 0.35, "triangle", 0.28, 0.2); },
-  wrong() { this.tone(190, 0.25, "sawtooth", 0.26, 0); this.tone(140, 0.45, "sawtooth", 0.28, 0.18); },
-  buzz() { this.tone(920, 0.12, "square", 0.24, 0); this.tone(1180, 0.25, "square", 0.22, 0.09); },
-  pass() { this.tone(400, 0.12, "sine", 0.2, 0); this.tone(300, 0.15, "sine", 0.18, 0.1); },
-  chime() { this.tone(587, 0.2, "sine", 0.2, 0); this.tone(880, 0.35, "sine", 0.2, 0.15); },
-  fanfare() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.35, "triangle", 0.28, i * 0.14)); }
+  countdownBeep(sec) { const f = { 5: 440, 4: 523, 3: 622, 2: 740, 1: 880 }[sec] || 440; this.tone(f, 0.16, "sawtooth", 0.38); if (sec <= 2) this.tone(f * 1.25, 0.14, "square", 0.3, 0.18); },
+  timeUp() { this.stopSuspense(); this.tone(220, 0.5, "sawtooth", 0.45); this.tone(175, 0.65, "sawtooth", 0.45, 0.15); },
+  correct() { this.tone(523.25, 0.15, "triangle", 0.45, 0); this.tone(659.25, 0.15, "triangle", 0.45, 0.1); this.tone(783.99, 0.38, "triangle", 0.48, 0.2); },
+  wrong() { this.tone(190, 0.25, "sawtooth", 0.45, 0); this.tone(140, 0.45, "sawtooth", 0.48, 0.18); },
+  buzz() { this.tone(920, 0.12, "square", 0.42, 0); this.tone(1180, 0.25, "square", 0.4, 0.09); },
+  pass() { this.tone(400, 0.12, "sine", 0.35, 0); this.tone(300, 0.15, "sine", 0.32, 0.1); },
+  chime() { this.tone(587, 0.2, "sine", 0.35, 0); this.tone(880, 0.35, "sine", 0.35, 0.15); },
+  fanfare() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.38, "triangle", 0.48, i * 0.14)); }
 };
+function unlockTVAudio() { AudioFX.init(); AudioFX.correct(); document.getElementById("audioUnlockBar")?.classList.add("hidden"); }
 ["pointerdown", "touchstart", "click"].forEach(ev => document.addEventListener(ev, () => AudioFX.init(), { passive: true }));
 function toggleMute() { AudioFX.muted = !AudioFX.muted; if (AudioFX.muted) AudioFX.stopSuspense(); document.getElementById("muteBtn").textContent = AudioFX.muted ? "🔇 OFF" : "🔊 ON"; }
 
-/* ===================== TIMESTAMP & YOUTUBE PARSER ===================== */
+/* ===================== TIMESTAMP, YOUTUBE & FULLSCREEN ENGINE ===================== */
 function parseTimeSec(str) {
   if (!str) return null;
   const parts = str.trim().split(":").map(Number);
@@ -578,12 +589,18 @@ function parseMediaSpec(raw) {
   return { src: urlPart.trim(), ytId: ytMatch ? ytMatch[1] : null, start, end };
 }
 
-let ytPlayer = null, ytCheckInt = null, localMediaEl = null, curMediaSpec = null, curMediaMuted = false;
+let ytPlayer = null, ytCheckInt = null, localMediaEl = null, curMediaSpec = null, curMediaMuted = false, activeMediaBoxId = "mediaBox";
+
+function setMediaFullscreen(on) {
+  const box = document.getElementById(activeMediaBoxId);
+  if (box) box.classList.toggle("fs-active", on);
+}
 
 function renderMediaInto(containerId, rawSpec, typeStr, muted) {
   stopActiveMedia();
+  activeMediaBoxId = containerId;
   const box = document.getElementById(containerId);
-  box.innerHTML = "";
+  box.innerHTML = ""; box.classList.remove("fs-active");
   const spec = parseMediaSpec(rawSpec);
   if (!spec) { box.classList.add("hidden"); return; }
   curMediaSpec = spec; curMediaMuted = muted;
@@ -594,21 +611,31 @@ function renderMediaInto(containerId, rawSpec, typeStr, muted) {
     box.appendChild(div);
     const createYT = () => {
       ytPlayer = new YT.Player(div.id, {
-        height: "340", width: "600", videoId: spec.ytId,
-        playerVars: { start: Math.floor(spec.start), controls: 1, rel: 0, modestbranding: 1 },
+        height: "360", width: "640", videoId: spec.ytId,
+        playerVars: { start: Math.floor(spec.start), controls: 1, rel: 0, modestbranding: 1, enablejsapi: 1, origin: window.location.origin },
         events: {
           onReady: e => { if (muted) e.target.mute(); else e.target.unMute(); },
+          onError: e => {
+            setMediaFullscreen(false);
+            const msg = (e.data === 101 || e.data === 150)
+              ? "⚠️ YouTube owner blocked embedding this video. Use a different link or local MP4/MP3 file."
+              : `⚠️ YouTube Error (${e.data}). Check the video link.`;
+            box.innerHTML = `<div class="media-err">${msg}</div>`;
+          },
           onStateChange: e => {
             if (e.data === YT.PlayerState.PLAYING) {
               AudioFX.stopSuspense();
+              setMediaFullscreen(true);
               if (spec.end) {
                 clearInterval(ytCheckInt);
                 ytCheckInt = setInterval(() => {
                   if (ytPlayer && ytPlayer.getCurrentTime && ytPlayer.getCurrentTime() >= spec.end) {
-                    ytPlayer.pauseVideo(); clearInterval(ytCheckInt);
+                    ytPlayer.pauseVideo(); setMediaFullscreen(false); clearInterval(ytCheckInt);
                   }
                 }, 250);
               }
+            } else if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) {
+              setMediaFullscreen(false);
             }
           }
         }
@@ -627,22 +654,27 @@ function renderMediaInto(containerId, rawSpec, typeStr, muted) {
   const el = document.createElement(tag);
   el.controls = true; el.muted = muted; el.src = mediaMap[spec.src] || spec.src;
   el.onloadedmetadata = () => { if (spec.start) el.currentTime = spec.start; };
-  el.onplay = () => AudioFX.stopSuspense();
-  el.ontimeupdate = () => { if (spec.end && el.currentTime >= spec.end) el.pause(); };
+  el.onplay = () => { AudioFX.stopSuspense(); if (tag === "video") setMediaFullscreen(true); };
+  el.onpause = () => setMediaFullscreen(false);
+  el.onended = () => setMediaFullscreen(false);
+  el.ontimeupdate = () => { if (spec.end && el.currentTime >= spec.end) { el.pause(); setMediaFullscreen(false); } };
+  el.onerror = () => { box.innerHTML = `<div class="media-err">⚠️ Media file "${spec.src}" not found. Click 📁 Load Media Files first.</div>`; };
   localMediaEl = el; box.appendChild(el);
 }
 
 function stopActiveMedia() {
   clearInterval(ytCheckInt);
+  setMediaFullscreen(false);
   if (ytPlayer && ytPlayer.destroy) { try { ytPlayer.destroy(); } catch {} ytPlayer = null; }
   if (localMediaEl) { try { localMediaEl.pause(); } catch {} localMediaEl = null; }
 }
 function toggleTVMedia() {
   if (ytPlayer && ytPlayer.getPlayerState) {
-    if (ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) ytPlayer.pauseVideo();
-    else { AudioFX.stopSuspense(); ytPlayer.playVideo(); }
+    if (ytPlayer.getPlayerState() === YT.PlayerState.PLAYING) { ytPlayer.pauseVideo(); setMediaFullscreen(false); }
+    else { AudioFX.stopSuspense(); setMediaFullscreen(true); ytPlayer.playVideo(); }
   } else if (localMediaEl) {
-    if (localMediaEl.paused) { AudioFX.stopSuspense(); localMediaEl.play(); } else localMediaEl.pause();
+    if (localMediaEl.paused) { AudioFX.stopSuspense(); if (localMediaEl.tagName === "VIDEO") setMediaFullscreen(true); localMediaEl.play(); }
+    else { localMediaEl.pause(); setMediaFullscreen(false); }
   }
 }
 function replayClueMedia() {
@@ -650,25 +682,22 @@ function replayClueMedia() {
   if (ytPlayer && ytPlayer.seekTo) {
     if (curMediaMuted) ytPlayer.mute(); else ytPlayer.unMute();
     ytPlayer.seekTo(curMediaSpec.start || 0, true);
-    AudioFX.stopSuspense(); ytPlayer.playVideo();
+    AudioFX.stopSuspense(); setMediaFullscreen(true); ytPlayer.playVideo();
   } else if (localMediaEl) {
     localMediaEl.muted = curMediaMuted;
     localMediaEl.currentTime = curMediaSpec.start || 0;
-    AudioFX.stopSuspense(); localMediaEl.play();
+    AudioFX.stopSuspense(); if (localMediaEl.tagName === "VIDEO") setMediaFullscreen(true); localMediaEl.play();
   }
 }
 
 /* ===================== STATE ===================== */
-const HOST_KEY = "mta_host_v6";
+const HOST_KEY = "mta_host_v7";
 let peer = null, role = null, roomCode = "", qrVisible = true, sidebarHidden = false, onBreak = false;
 let teams = {}, teamOrder = [], hostRemoteConns = [], mediaMap = {};
 let curRoundIdx = 0, curQIdx = -1, curQList = [];
 let timerInt = null, timeLeft = 0, timerPaused = false, questionOpen = false, qRevealedOnTV = false;
 let submissions = {}, buzzQueue = [], passIndex = 0, passPassedCount = 0, activeTeamId = null;
-let pendingGrade = null, lastMemoryFile = "";
-let twoPartState = null; // [{ text, ans, solvedBy, passedCount }]
-let rapidCount = 0;
-let matchState = null; // { lefts: [], rights: [], answerMap: [idx...] }
+let pendingGrade = null, lastMemoryFile = "", twoPartState = null, rapidCount = 0, matchState = null;
 
 function saveHostState() {
   if (role !== "host") return;
@@ -678,7 +707,7 @@ function saveHostState() {
 }
 function resetGameConfirm() { if (confirm("Start a brand new game?")) { localStorage.removeItem(HOST_KEY); location.reload(); } }
 function togglePureTV(enable) {
-  AudioFX.init();
+  unlockTVAudio();
   document.body.classList.toggle("pure-tv", enable);
   document.getElementById("exitPureBtn").classList.toggle("hidden", !enable);
   if (enable && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
@@ -737,7 +766,7 @@ function handleHostMessage(conn, msg) {
     hostRemoteConns.push(conn); conn.send({ type: "hostRemoteOk" }); syncHostRemotes(); return;
   }
   if (msg.type === "hostCmd") {
-    const p = msg.payload || {}, r = GAME_DATA.rounds[curRoundIdx], q = curQList[curQIdx];
+    const p = msg.payload || {}, r = GAME_DATA.rounds[curRoundIdx];
     if (msg.cmd === "selectRound") selectRound(p.idx);
     else if (msg.cmd === "prev") prevQuestion();
     else if (msg.cmd === "next") nextQuestion();
@@ -788,10 +817,7 @@ function handleHostMessage(conn, msg) {
       }
       renderTwoPartTV(); renderLeaderboard(); saveHostState(); syncHostRemotes();
     }
-    else if (msg.cmd === "bounceUnsolved" && twoPartState) {
-      if (twoPartState.every(x => x.solvedBy)) return;
-      triggerPass();
-    }
+    else if (msg.cmd === "bounceUnsolved" && twoPartState) { if (!twoPartState.every(x => x.solvedBy)) triggerPass(); }
     return;
   }
   if (msg.type === "join") {
@@ -907,14 +933,12 @@ function nextQuestion() {
 
   ["qText","optsGrid","twoPartBox","rapidBox","matchBox","activeBanner","mediaPrompt","mediaBox"].forEach(id => document.getElementById(id).classList.add("hidden"));
 
-  // Assign Turn for turn-based modes
   if (["pass","double","anthakshari","rapid","memory"].includes(r.mode) && teamOrder.length > 0) {
     passIndex = curQIdx % teamOrder.length; passPassedCount = 0;
     const t = teams[teamOrder[passIndex]];
     showActiveTeamBanner(`🎯 Turn: ${t.name}`, t.id);
   }
 
-  // Media-First Check
   const isMedia = Boolean(q.mediaFile && (q.type || "").toLowerCase() !== "plain");
   const skipMemoryReplay = (r.mode === "memory" && q.mediaFile === lastMemoryFile);
   if (isMedia && !skipMemoryReplay) {
@@ -931,22 +955,15 @@ function nextQuestion() {
 
 function showQuestionAndStartTimer() {
   const r = GAME_DATA.rounds[curRoundIdx], q = curQList[curQIdx]; if (!q) return;
-  qRevealedOnTV = true;
+  qRevealedOnTV = true; setMediaFullscreen(false);
   document.getElementById("mediaPrompt").classList.add("hidden");
   if (r.mode === "memory") { stopActiveMedia(); document.getElementById("mediaBox").classList.add("hidden"); }
 
-  // Double Pass (2-Part |)
   if (r.mode === "double" || (q.q.includes("|") && r.mode !== "match")) {
-    const qs = q.q.split("|").map(s => s.trim());
-    const as = (q.answer || "").split("|").map(s => s.trim());
-    twoPartState = [
-      { text: qs[0] || "Part 1", ans: as[0] || "", solvedBy: null },
-      { text: qs[1] || "Part 2", ans: as[1] || "", solvedBy: null }
-    ];
-    renderTwoPartTV();
-    document.getElementById("twoPartBox").classList.remove("hidden");
+    const qs = q.q.split("|").map(s => s.trim()), as = (q.answer || "").split("|").map(s => s.trim());
+    twoPartState = [{ text: qs[0] || "Part 1", ans: as[0] || "", solvedBy: null }, { text: qs[1] || "Part 2", ans: as[1] || "", solvedBy: null }];
+    renderTwoPartTV(); document.getElementById("twoPartBox").classList.remove("hidden");
   }
-  // Match the Following (=)
   else if (r.mode === "match") {
     const pairs = (q.options || []).map(o => o.split("=").map(s => s.trim())).filter(p => p.length === 2);
     const lefts = pairs.map(p => p[0]);
@@ -955,24 +972,18 @@ function showQuestionAndStartTimer() {
     const answerMap = lefts.map((_, li) => rightObjs.findIndex(ro => ro.origIdx === li));
     matchState = { lefts, rights: rightObjs.map(ro => ro.text), answerMap };
     const L = ["A","B","C","D"];
-    document.getElementById("qText").textContent = q.q;
-    document.getElementById("qText").classList.remove("hidden");
+    document.getElementById("qText").textContent = q.q; document.getElementById("qText").classList.remove("hidden");
     document.getElementById("matchBox").innerHTML = `
       <div class="match-col">${lefts.map((t, i) => `<div class="match-item"><b>${i+1}.</b> ${t}</div>`).join("")}</div>
       <div class="match-col">${matchState.rights.map((t, i) => `<div class="match-item"><b>${L[i]}.</b> ${t}</div>`).join("")}</div>`;
     document.getElementById("matchBox").classList.remove("hidden");
   }
-  // Rapid Count (Actor Film Naming)
   else if (r.mode === "rapid") {
-    document.getElementById("qText").textContent = q.q;
-    document.getElementById("qText").classList.remove("hidden");
-    document.getElementById("rapidCountNum").textContent = rapidCount;
-    document.getElementById("rapidBox").classList.remove("hidden");
+    document.getElementById("qText").textContent = q.q; document.getElementById("qText").classList.remove("hidden");
+    document.getElementById("rapidCountNum").textContent = rapidCount; document.getElementById("rapidBox").classList.remove("hidden");
   }
-  // Standard / MCQ / Buzzer / Pass / Anthakshari / Memory
   else {
-    document.getElementById("qText").textContent = q.q;
-    document.getElementById("qText").classList.remove("hidden");
+    document.getElementById("qText").textContent = q.q; document.getElementById("qText").classList.remove("hidden");
     if (q.options && q.options.length) {
       const L = ["A","B","C","D"];
       document.getElementById("optsGrid").innerHTML = q.options.map((opt, i) => `<div class="opt-card"><b>${L[i]}.</b> ${opt}</div>`).join("");
@@ -980,7 +991,7 @@ function showQuestionAndStartTimer() {
     }
   }
 
-  startTimer(); // Auto-start timer the moment question is visible!
+  startTimer();
   Object.keys(teams).forEach(pushQuestionToPlayer);
   renderLeaderboard(); renderSubmissions(); syncHostRemotes();
 }
@@ -991,9 +1002,7 @@ function renderTwoPartTV() {
     <div class="part-card ${p.solvedBy ? 'solved' : ''}">
       <div style="font-size:.85rem;color:var(--accent);font-weight:800;">PART ${i+1}</div>
       <div style="font-size:1.45rem;font-weight:800;margin:6px 0;">${p.text}</div>
-      <div style="font-size:.95rem;font-weight:700;color:${p.solvedBy ? '#6ee7b7' : '#94a3b8'};">
-        ${p.solvedBy ? `✅ Solved by ${p.solvedBy}` : `❓ Open`}
-      </div>
+      <div style="font-size:.95rem;font-weight:700;color:${p.solvedBy ? '#6ee7b7' : '#94a3b8'};">${p.solvedBy ? `✅ Solved by ${p.solvedBy}` : `❓ Open`}</div>
     </div>`).join("");
 }
 
@@ -1019,8 +1028,7 @@ function showActiveTeamBanner(text, teamId) {
 function triggerPass() {
   AudioFX.pass(); passPassedCount++; pendingGrade = null;
   if (passPassedCount >= teamOrder.length) {
-    activeTeamId = null;
-    document.getElementById("activeBannerText").textContent = "All teams tried/passed!";
+    activeTeamId = null; document.getElementById("activeBannerText").textContent = "All teams tried/passed!";
     broadcast({ type: "idle", msg: "All teams passed." }); syncHostRemotes(); return;
   }
   passIndex = (passIndex + 1) % teamOrder.length;
@@ -1029,7 +1037,7 @@ function triggerPass() {
   renderLeaderboard(); Object.keys(teams).forEach(pushQuestionToPlayer);
 }
 
-/* ===================== TIMER (AUTO-START + PAUSE/RESUME) ===================== */
+/* ===================== TIMER ===================== */
 function startTimer() { stopTimer(); timeLeft = GAME_DATA.rounds[curRoundIdx].timer || 30; timerPaused = false; runTimerLoop(); }
 function runTimerLoop() {
   const box = document.getElementById("timerBox"); box.textContent = timeLeft + "s";
@@ -1046,13 +1054,12 @@ function stopTimer() { if (timerInt) { clearInterval(timerInt); timerInt = null;
 
 /* ===================== REVEAL & SCORING ===================== */
 function revealAnswer() {
-  stopTimer(); const r = GAME_DATA.rounds[curRoundIdx], q = curQList[curQIdx]; if (!q) return;
+  stopTimer(); setMediaFullscreen(false);
+  const r = GAME_DATA.rounds[curRoundIdx], q = curQList[curQIdx]; if (!q) return;
   questionOpen = false;
   const ansText = q.answer || (q.options ? q.options[q.correctIndex] : "N/A");
-  const L = ["A","B","C","D"];
-  let breakdownHtml = "";
+  const L = ["A","B","C","D"]; let breakdownHtml = "";
 
-  // 1. Rapid Count Auto-Score
   if (r.mode === "rapid" && activeTeamId) {
     const t = getTeamById(activeTeamId), pts = rapidCount * r.points;
     if (t) {
@@ -1061,9 +1068,7 @@ function revealAnswer() {
       breakdownHtml += `<div class="sub-row"><span><b>${t.name}</b> named ${rapidCount} movies</span><span style="color:#6ee7b7;font-weight:800;">+${pts}</span></div>`;
     }
     activeTeamId = null;
-  }
-  // 2. Deferred Host Grade (Buzzer, Pass-Correct, Anthakshari, Memory-Correct)
-  else if (pendingGrade) {
+  } else if (pendingGrade) {
     const t = getTeamById(pendingGrade.teamId);
     if (t) {
       t.score += pendingGrade.delta;
@@ -1072,27 +1077,19 @@ function revealAnswer() {
       breakdownHtml += `<div class="sub-row"><span><b>${t.name}</b></span><span style="color:${pendingGrade.isCorrect?'#6ee7b7':'#fca5a5'};font-weight:800;">${pendingGrade.isCorrect ? '+'+pendingGrade.delta : pendingGrade.delta}</span></div>`;
     }
     pendingGrade = null;
-  }
-  // 3. Match the Following Auto-Grade
-  else if (r.mode === "match" && matchState) {
+  } else if (r.mode === "match" && matchState) {
     Object.entries(submissions).forEach(([key, sub]) => {
       const t = teams[key]; if (!t || sub.graded || !Array.isArray(sub.value)) return;
-      sub.graded = true;
-      let hits = 0; matchState.answerMap.forEach((ansIdx, i) => { if (sub.value[i] === ansIdx) hits++; });
-      const delta = hits * r.points;
-      t.score += delta;
+      sub.graded = true; let hits = 0; matchState.answerMap.forEach((ansIdx, i) => { if (sub.value[i] === ansIdx) hits++; });
+      const delta = hits * r.points; t.score += delta;
       if (t.conn?.open) t.conn.send({ type: "gradeResult", correct: hits > 0, delta, score: t.score });
       breakdownHtml += `<div class="sub-row"><span><b>${t.name}</b> (${hits}/${matchState.lefts.length} matched)</span><span style="color:#6ee7b7;font-weight:800;">+${delta}</span></div>`;
     });
     AudioFX.correct();
-  }
-  // 4. All-Team MCQ Auto-Grade
-  else if (r.mode === "all" && q.options && q.options.length && typeof q.correctIndex === "number") {
+  } else if (r.mode === "all" && q.options && q.options.length && typeof q.correctIndex === "number") {
     Object.entries(submissions).forEach(([key, sub]) => {
       const t = teams[key]; if (!t || sub.graded) return;
-      sub.graded = true;
-      const ok = sub.value === q.correctIndex, delta = ok ? r.points : -r.minus;
-      t.score += delta;
+      sub.graded = true; const ok = sub.value === q.correctIndex, delta = ok ? r.points : -r.minus; t.score += delta;
       if (t.conn?.open) t.conn.send({ type: "gradeResult", correct: ok, delta, score: t.score });
       breakdownHtml += `<div class="sub-row"><span><b>${t.name}</b> picked ${L[sub.value]}</span><span style="color:${ok?'#6ee7b7':'#fca5a5'};font-weight:800;">${ok ? '+'+r.points : -r.minus}</span></div>`;
     });
@@ -1110,14 +1107,13 @@ function revealAnswer() {
 
 function playRevealClip() {
   const q = curQList[curQIdx]; if (!q) return;
-  const target = q.revealMedia || q.mediaFile;
-  if (!target) return;
+  const target = q.revealMedia || q.mediaFile; if (!target) return;
   const revVisible = !document.getElementById("revealOverlay").classList.contains("hidden");
   const boxId = revVisible ? "revMediaBox" : "mediaBox";
   const isImg = /\.(jpg|jpeg|png|gif|webp)$/i.test(target.split("#")[0]);
   const isVid = /\.(mp4|webm|mov)$/i.test(target.split("#")[0]) || (q.type || "").toLowerCase().includes("video");
-  renderMediaInto(boxId, target, isImg ? "image" : (isVid ? "video" : "audio"), false); // Unmuted!
-  setTimeout(() => toggleTVMedia(), 350);
+  renderMediaInto(boxId, target, isImg ? "image" : (isVid ? "video" : "audio"), false);
+  setTimeout(() => toggleTVMedia(), 400);
 }
 
 function startChampionReveal() {
@@ -1165,7 +1161,21 @@ function clearTab(id) { const t = getTeamById(id); if (t) { t.tabAlert = false; 
 function manualAdj(id, d) { const t = getTeamById(id); if (t) { t.score += d; renderLeaderboard(); if (t.conn?.open) t.conn.send({ type: "score", score: t.score }); saveHostState(); syncHostRemotes(); } }
 function loadMediaFolder(files) { Array.from(files).forEach(f => mediaMap[f.name] = URL.createObjectURL(f)); alert(`Loaded ${files.length} local media files!`); }
 
-/* ===================== EXCEL TEMPLATE / IMPORT / EXPORT + FAIRNESS GUARD ===================== */
+/* ===================== EXCEL IMPORT (FIXED HYPERLINK EXTRACTION) ===================== */
+function extractCellUrlOrText(cell) {
+  const val = cell.value;
+  if (val && typeof val === "object") {
+    if (val.hyperlink) {
+      const link = String(val.hyperlink).trim();
+      const txt = String(val.text || "").trim();
+      if (!link.includes("#") && txt.includes("#")) return link + "#" + txt.split("#")[1];
+      return link;
+    }
+    if (val.richText) return val.richText.map(r => r.text).join("").trim();
+  }
+  return (cell.text || "").trim();
+}
+
 async function buildExcelWorkbook(rows) {
   const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("QuestionBank");
   ws.columns = [
@@ -1186,7 +1196,7 @@ async function buildExcelWorkbook(rows) {
   a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
   a.download = "Malayalam_Trivia_Bank.xlsx"; a.click();
 }
-function downloadExcelTemplate() { buildExcelWorkbook([{ type: "Plain", category: "Movie", q: "Sample MCQ?", a: "Opt 1", b: "Opt 2", c: "Opt 3", d: "Opt 4", corr: "B", ans: "Opt 2", media: "", rev: "" }, { type: "MutedVideo", category: "Song & Film", q: "Guess Song | Guess Film", a: "", b: "", c: "", d: "", corr: "", ans: "Malare | Premam", media: "premam.mp4#0:30-0:45", rev: "premam.mp4#0:30-0:55" }]); }
+function downloadExcelTemplate() { buildExcelWorkbook([{ type: "Plain", category: "Movie", q: "Sample MCQ?", a: "Opt 1", b: "Opt 2", c: "Opt 3", d: "Opt 4", corr: "B", ans: "Opt 2", media: "", rev: "" }]); }
 function exportExcel() { const L = ["A","B","C","D"]; buildExcelWorkbook(QUESTION_BANK.map(q => ({ type: q.type || "Plain", category: q.category || "GK", q: q.q, a: q.options?.[0] || "", b: q.options?.[1] || "", c: q.options?.[2] || "", d: q.options?.[3] || "", corr: q.options?.length && !q.options[0].includes("=") ? L[q.correctIndex || 0] : "", ans: q.answer || "", media: q.mediaFile || "", rev: q.revealMedia || "" }))); }
 async function importExcel(file) {
   if (!file) return;
@@ -1194,14 +1204,15 @@ async function importExcel(file) {
   const ws = wb.worksheets[0], L = { A: 0, B: 1, C: 2, D: 3 }, imported = [];
   ws.eachRow((row, idx) => {
     if (idx === 1) return;
-    const qText = (row.getCell(3).text || "").trim(); if (!qText) return;
-    const opts = [4,5,6,7].map(c => (row.getCell(c).text || "").trim()).filter(Boolean);
+    const qText = extractCellUrlOrText(row.getCell(3)); if (!qText) return;
+    const opts = [4,5,6,7].map(c => extractCellUrlOrText(row.getCell(c))).filter(Boolean);
     imported.push({
-      id: "imp_" + idx + "_" + Date.now(), type: (row.getCell(1).text || "Plain").trim(),
-      category: (row.getCell(2).text || "GK").trim(), q: qText, options: opts,
-      correctIndex: L[(row.getCell(8).text || "").trim().toUpperCase()] ?? 0,
-      answer: (row.getCell(9).text || "").trim(), mediaFile: (row.getCell(10).text || "").trim(),
-      revealMedia: (row.getCell(11).text || "").trim()
+      id: "imp_" + idx + "_" + Date.now(), type: extractCellUrlOrText(row.getCell(1)) || "Plain",
+      category: extractCellUrlOrText(row.getCell(2)) || "GK", q: qText, options: opts,
+      correctIndex: L[extractCellUrlOrText(row.getCell(8)).toUpperCase()] ?? 0,
+      answer: extractCellUrlOrText(row.getCell(9)),
+      mediaFile: extractCellUrlOrText(row.getCell(10)),
+      revealMedia: extractCellUrlOrText(row.getCell(11))
     });
   });
   QUESTION_BANK = imported; saveHostState(); renderBank(); alert(`Imported ${imported.length} questions!`);
@@ -1236,15 +1247,12 @@ function renderBuilder() {
   document.getElementById("bRoundName").value = r.name; document.getElementById("bRoundMode").value = r.mode;
   document.getElementById("bPts").value = r.points; document.getElementById("bMinus").value = r.minus;
   document.getElementById("bPassPts").value = r.passPoints || 0; document.getElementById("bTimer").value = r.timer || 30;
-
-  // Fairness Guard
   const fb = document.getElementById("fairnessBadge"), tc = teamOrder.length;
   if (tc > 0 && ["pass","double","anthakshari","rapid","memory"].includes(r.mode)) {
     const qc = r.questions.length;
     if (qc > 0 && qc % tc === 0) { fb.className = "fair-ok"; fb.textContent = `✅ Fair: ${qc / tc} turn(s) per team (${tc} teams)`; }
     else { fb.className = "fair-warn"; fb.textContent = `⚠️ Uneven for ${tc} teams (${qc} Qs) — make it a multiple of ${tc}`; }
-  } else { fb.textContent = ""; }
-
+  } else fb.textContent = "";
   document.getElementById("builderQList").innerHTML = r.questions.map((q, qi) => `<div class="q-card"><span>${qi+1}. <b>[${q.type||'Plain'}]</b> ${q.q}</span><button class="btn-red" style="padding:3px 7px;font-size:.75rem;" onclick="GAME_DATA.rounds[${bRoundIdx}].questions.splice(${qi},1);renderBuilder();renderBank();">🗑️</button></div>`).join("");
 }
 function updateRoundMeta() {
@@ -1293,18 +1301,14 @@ function handleMobileMsg(msg) {
     document.getElementById("hrSecretAns").textContent = "🔑 " + msg.answer;
 
     const pNote = document.getElementById("hrPendingNote");
-    pNote.textContent = "⏳ " + msg.pendingTxt;
-    pNote.classList.toggle("hidden", !msg.pendingTxt);
+    pNote.textContent = "⏳ " + msg.pendingTxt; pNote.classList.toggle("hidden", !msg.pendingTxt);
 
-    // Media Controls
     document.getElementById("hrMediaControls").classList.toggle("hidden", !msg.hasMedia && !msg.hasRevealMedia);
     document.getElementById("hrShowQBtn").classList.toggle("hidden", !(msg.hasMedia && !msg.qRevealedOnTV));
     document.getElementById("hrReplayBtn").disabled = !msg.canReplay;
     document.getElementById("hrRevealMediaBtn").classList.toggle("hidden", !msg.hasRevealMedia);
 
-    // Mode-Specific Grading Controls
-    const isTwoPart = Boolean(msg.twoPartState);
-    const isRapid = msg.mode === "rapid" && !!msg.activeTeam;
+    const isTwoPart = Boolean(msg.twoPartState), isRapid = msg.mode === "rapid" && !!msg.activeTeam;
     document.getElementById("hrTwoPartControls").classList.toggle("hidden", !isTwoPart);
     document.getElementById("hrRapidControls").classList.toggle("hidden", !isRapid);
     document.getElementById("hrActiveControls").classList.toggle("hidden", !msg.activeTeam || isTwoPart || isRapid);
@@ -1350,12 +1354,10 @@ function handleMobileMsg(msg) {
     }
     if (msg.mode === "buzzer") { document.getElementById("pBanner").textContent = "👀 WATCH TV & BUZZ!"; document.getElementById("pBuzzerArea").classList.remove("hidden"); document.getElementById("pBuzzBtn").disabled = false; return; }
     if (msg.mode === "match" && msg.matchCount > 0) {
-      myMatchPicks = Array(msg.matchCount).fill(-1);
-      const L = ["A","B","C","D"];
+      myMatchPicks = Array(msg.matchCount).fill(-1); const L = ["A","B","C","D"];
       document.getElementById("pMatchRows").innerHTML = myMatchPicks.map((_, i) => `
         <div class="match-phone-row"><b>Item ${i+1} →</b><div class="match-chips">${Array.from({length: msg.matchCount}, (__, j) => `<button class="chip-btn" id="mc-${i}-${j}" onclick="pickMatch(${i},${j})">${L[j]}</button>`).join("")}</div></div>`).join("");
-      document.getElementById("pMatchLockBtn").disabled = false;
-      document.getElementById("pMatchArea").classList.remove("hidden");
+      document.getElementById("pMatchLockBtn").disabled = false; document.getElementById("pMatchArea").classList.remove("hidden");
       document.getElementById("pBanner").textContent = "🔗 MATCH ITEMS ON TV & LOCK IN!"; return;
     }
     if (!msg.isMyTurn) { document.getElementById("pBanner").textContent = "⏳ OTHER TEAM'S TURN — WATCH TV!"; return; }
@@ -1368,16 +1370,8 @@ function handleMobileMsg(msg) {
   }
 }
 function hideP() { ["pBuzzerArea","pMcqArea","pMatchArea","pPassArea"].forEach(id => document.getElementById(id).classList.add("hidden")); }
-function pickMatch(row, col) {
-  myMatchPicks[row] = col;
-  for (let j = 0; j < myMatchPicks.length; j++) document.getElementById(`mc-${row}-${j}`)?.classList.toggle("picked", j === col);
-}
-function sendMatchAnswer() {
-  if (myMatchPicks.includes(-1)) return alert("Match all items first!");
-  if (!hostConn?.open) return;
-  hostConn.send({ type: "answer", team: myTeam, value: myMatchPicks });
-  hideP(); document.getElementById("pBanner").textContent = "🔒 MATCHES LOCKED IN!";
-}
+function pickMatch(row, col) { myMatchPicks[row] = col; for (let j = 0; j < myMatchPicks.length; j++) document.getElementById(`mc-${row}-${j}`)?.classList.toggle("picked", j === col); }
+function sendMatchAnswer() { if (myMatchPicks.includes(-1)) return alert("Match all items first!"); if (!hostConn?.open) return; hostConn.send({ type: "answer", team: myTeam, value: myMatchPicks }); hideP(); document.getElementById("pBanner").textContent = "🔒 MATCHES LOCKED IN!"; }
 function sendHostCmd(cmd, payload) { if (hostConn?.open) hostConn.send({ type: "hostCmd", cmd, payload }); }
 function sendBuzz() { if (hostConn?.open) { hostConn.send({ type: "buzz", team: myTeam }); document.getElementById("pBuzzBtn").disabled = true; } }
 function sendMcq(i, btn) { if (!hostConn?.open) return; hostConn.send({ type: "answer", team: myTeam, value: i }); document.querySelectorAll(".remote-btn").forEach(b => b.disabled = true); btn.classList.add("selected"); document.getElementById("pPassArea").classList.add("hidden"); document.getElementById("pBanner").textContent = "🔒 ANSWER LOCKED!"; }
