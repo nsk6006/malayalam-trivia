@@ -612,9 +612,9 @@ const PEER_CFG = {
     iceServers: [
       { urls: "stun:stun.l.google.com:19302" },
       { urls: "stun:stun1.l.google.com:19302" },
-      { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
-      { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
-      { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
+      { urls: "stun:stun2.l.google.com:19302" },
+      { urls: "stun:stun.cloudflare.com:3478" },
+      { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" }
     ]
   }
 };
@@ -836,7 +836,28 @@ function saveHostState() {
   Object.entries(teams).forEach(([k, t]) => cleanTeams[k] = { id: t.id, name: t.name, score: t.score, stats: ensureTeamStats(t) });
   localStorage.setItem(HOST_KEY, JSON.stringify({ roomCode, GAME_DATA, QUESTION_BANK, teams: cleanTeams, teamOrder, curRoundIdx }));
 }
-function resetGameConfirm() { if (confirm("Start a brand new game?")) { localStorage.removeItem(HOST_KEY); location.reload(); } }
+function resetGameConfirm() {
+  if (!confirm("Reset scores, stats & restart from Round 1?\n(Your Excel questions, round settings, and loaded media files will be kept.)")) return;
+  stopTimer(); stopActiveMedia();
+  // Keep online teams with reset scores & stats; drop offline teams
+  const keptTeams = {}, keptOrder = [];
+  teamOrder.forEach(k => {
+    const t = teams[k];
+    if (t && t.online && t.conn?.open) {
+      t.score = 0; t.tabAlert = false; t.stats = newTeamStats();
+      keptTeams[k] = t; keptOrder.push(k);
+      t.conn.send({ type: "score", score: 0 });
+      t.conn.send({ type: "idle", msg: "🔄 Game Reset — Ready!" });
+    }
+  });
+  teams = keptTeams; teamOrder = keptOrder;
+  submissions = {}; buzzQueue = []; lastMemorySceneKey = "";
+  resetMarks();
+  selectRound(0);
+  renderLeaderboard();
+  saveHostState();
+  syncHostRemotes();
+}
 function togglePureTV(enable) {
   unlockTVAudio();
   document.body.classList.toggle("pure-tv", enable);
@@ -890,7 +911,9 @@ function startHostPeer(code) {
       renderLeaderboard(); syncHostRemotes();
     });
   });
-  peer.on("disconnected", () => { const p = peer; setTimeout(() => { if (p === peer && !p.destroyed) p.reconnect(); }, 2000); });
+  peer.on("disconnected", () => { status("🟡 reconnecting…"); const p = peer; setTimeout(() => { if (p === peer && !p.destroyed) p.reconnect(); }, 1500); });
+  if (window._hostKeepAlive) clearInterval(window._hostKeepAlive);
+  window._hostKeepAlive = setInterval(() => { if (peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 10000);
   peer.on("error", err => { if (err.type === "unavailable-id") setTimeout(() => startHostPeer(code), 2500); });
 }
 
@@ -2201,7 +2224,7 @@ function connectMobile() {
     document.getElementById("joinStatus").textContent = e.type === "peer-unavailable" ? "TV room not found. Check the code and that the TV shows ✅ online. Retrying…" : `Connection problem (${e.type}). Retrying…`;
   });
   peer.on("open", () => {
-    hostConn = peer.connect("mq-" + myRoom);
+    hostConn = peer.connect("mq-" + myRoom, { reliable: true, serialization: "json" });
     hostConn.on("open", () => {
       setConnStatus("🟢 Connected");
       if (joinMode === "hostRemote") hostConn.send({ type: "hostRemoteJoin", pin: document.getElementById("joinPin").value });
@@ -2295,9 +2318,22 @@ function renderRemote(m) {
   $("hrTeamsList").innerHTML = m.teams.length ? m.teams.map(t => `<div class="sub-row"><span><span class="status-dot ${t.online ? "dot-on" : "dot-off"}"></span><b>${t.name}</b> <b style="color:var(--accent)">${t.score}</b>${t.tabAlert ? `<span class="cheat-badge" onclick="sendHostCmd('clearTab',{teamId:'${t.id}'})">⚠️ TAB</span>` : ""}</span><div>${[5,-5].map(d => `<button class="btn-ghost" style="padding:4px 10px" onclick="sendHostCmd('manualAdj',{teamId:'${t.id}',delta:${d}})">${d > 0 ? "+" : ""}${d}</button>`).join(" ")}</div></div>`).join("") : "No teams yet.";
 }
 function reconnectMobile() {
-  if (!wantJoin || hostConn?.open || Date.now() - lastTry < 8000) return;
+  if (!wantJoin || hostConn?.open || Date.now() - lastTry < 12000) return;
   lastTry = Date.now();
   setConnStatus("🟡 Reconnecting...");
+  if (peer && !peer.destroyed && peer.open) {
+    try { hostConn?.close(); } catch {}
+    hostConn = peer.connect("mq-" + myRoom, { reliable: true, serialization: "json" });
+    hostConn.on("open", () => {
+      setConnStatus("🟢 Connected");
+      if (joinMode === "hostRemote") hostConn.send({ type: "hostRemoteJoin", pin: document.getElementById("joinPin").value });
+      else hostConn.send({ type: "join", team: myTeam });
+    });
+    hostConn.on("close", () => setConnStatus("🟡 Reconnecting..."));
+    hostConn.on("error", () => setConnStatus("🟡 Reconnecting..."));
+    hostConn.on("data", handleMobileMsg);
+    return;
+  }
   try { hostConn?.close(); peer?.destroy(); } catch {}
   connectMobile();
 }
