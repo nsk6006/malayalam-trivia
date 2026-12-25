@@ -248,6 +248,20 @@
     transition: opacity .25s ease;
   }
   .yt-clean-wrap.is-playing .yt-paused-mask { opacity: 0; pointer-events: none; }
+
+  /* HOST PHONE TURN BANNER */
+  .hr-turn-banner {
+    background: linear-gradient(90deg, #1d4ed8, #2563eb); color: #fff;
+    padding: 10px 14px; border-radius: 10px; font-weight: 900; font-size: 1.05rem;
+    margin: 8px 0; text-align: center; letter-spacing: .3px;
+    border: 1px solid rgba(255,255,255,.2);
+  }
+  .hr-turn-banner.is-passed { background: linear-gradient(90deg, #b45309, #d97706); }
+  .hr-turn-banner.is-all { background: linear-gradient(90deg, #4f46e5, #6d28d9); }
+  .overlay-dock {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
+    margin-top: 18px; padding-top: 14px; border-top: 1px solid #334155;
+  }
 </style>
 </head>
 <body>
@@ -366,6 +380,9 @@
   <div style="font-size:4.5rem;margin-bottom:10px;">☕🍿</div>
   <h1 style="font-size:3.2rem;margin:0 0 10px;color:var(--accent);">QUICK BREAK</h1>
   <p style="font-size:1.4rem;color:var(--muted);margin:0;">Grab some refreshments — the next round starts shortly!</p>
+  <div class="overlay-dock setup-only" style="border:none;">
+    <button class="btn-primary hr-big-btn" onclick="execHostCmd('toggleBreak')">▶ Resume Game</button>
+  </div>
 </div>
 
 <!-- KAHOOT-STYLE REVEAL POPUP -->
@@ -377,6 +394,11 @@
     <div id="revTeamBreakdown" style="margin-bottom:14px;text-align:left;"></div>
     <h4 style="margin:0 0 8px;color:var(--accent);">🏆 Updated Standings</h4>
     <div id="revLeaderboard" style="text-align:left;"></div>
+    <div id="revLaptopBtns" class="overlay-dock setup-only">
+      <button id="revPlayClipBtn" class="btn-purple hidden" onclick="execHostCmd('playRevealMedia')">🎵 Play Reveal Clip</button>
+      <button class="btn-primary" onclick="execHostCmd('next')">▶ Next Question</button>
+      <button class="btn-ghost" onclick="closePopups()">✕ Close Popup</button>
+    </div>
   </div>
 </div>
 
@@ -389,6 +411,11 @@
     <div id="turnResNextNote" style="font-size:1rem;font-weight:800;color:#93c5fd;margin-bottom:14px;"></div>
     <h4 style="margin:0 0 8px;color:var(--accent);">🏆 Updated Standings</h4>
     <div id="turnResLeaderboard" style="text-align:left;"></div>
+    <div id="turnLaptopBtns" class="overlay-dock setup-only">
+      <button id="turnPassBtn" class="btn-primary" onclick="execHostCmd('passBlanksNext')">↪ Pass Remaining to Next Team</button>
+      <button class="btn-green" onclick="execHostCmd('reveal')">✅ Final Reveal All</button>
+      <button class="btn-ghost" onclick="closePopups()">✕ Close</button>
+    </div>
   </div>
 </div>
 
@@ -400,6 +427,9 @@
       <div id="pod2" class="podium-col pod-2"><div style="font-size:1.6rem;">🥈</div><div id="pod2Name" style="font-weight:800;margin-top:6px;">-</div><div id="pod2Score" style="font-size:.9rem;">0 pts</div></div>
       <div id="pod1" class="podium-col pod-1"><div style="font-size:2.4rem;">👑</div><div id="pod1Name" style="font-weight:900;font-size:1.25rem;margin-top:6px;">-</div><div id="pod1Score" style="font-weight:800;">0 pts</div></div>
       <div id="pod3" class="podium-col pod-3"><div style="font-size:1.5rem;">🥉</div><div id="pod3Name" style="font-weight:800;margin-top:6px;">-</div><div id="pod3Score" style="font-size:.9rem;">0 pts</div></div>
+    </div>
+    <div class="overlay-dock setup-only">
+      <button class="btn-ghost" onclick="closePopups()">✕ Close Podium</button>
     </div>
   </div>
 </div>
@@ -448,6 +478,7 @@
   <select id="hrRoundSelect" style="margin-bottom:8px;font-weight:700;" onchange="sendHostCmd('selectRound', { idx: this.value }); this.blur()"></select>
   <div class="hr-section" style="margin-top:0;">
     <div id="hrMeta" style="font-size:.8rem;color:var(--muted);">Waiting…</div>
+    <div id="hrTurnBanner" class="hr-turn-banner hidden">🎯 QUESTION FOR: --</div>
     <div id="hrQText" style="font-weight:700;margin:4px 0;"></div>
     <div id="hrSecretAns" class="secret-ans">🔑 --</div>
   </div>
@@ -763,6 +794,14 @@ function getTeamById(id) { return Object.values(teams).find(t => t.id === id); }
 
 
 let peekAns = false;
+
+function closePopups() {
+  stopActiveMedia();
+  ["revealOverlay","turnResultOverlay","champOverlay"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
+  blanksTurnPopupOpen = false;
+  syncHostRemotes();
+}
+
 function toggleLaptopDock() {
   const d = document.getElementById("laptopDock");
   if (d) d.classList.toggle("hidden");
@@ -883,6 +922,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     if (document.getElementById(activeMediaBoxId)?.classList.contains("fs-active")) toggleTVMedia();
     else if (onBreak) execHostCmd("toggleBreak");
+    else closePopups();
   } else if (e.key === "ArrowRight") {
     execHostCmd("next");
   } else if (e.key === "ArrowLeft") {
@@ -954,7 +994,7 @@ function syncHostRemotes() {
     qText: q ? q.q : `Round ${curRoundIdx+1} Intro — Tap Next Question`, answer: ans,
     mode: r?.mode || "all", hasMedia, qRevealedOnTV, hasRevealMedia,
     canReplay: hasMedia && !(r?.mode === "memory" && qRevealedOnTV),
-    activeTeam: actName, canPass: (r?.mode === "pass" || r?.mode === "memory") && !!actName,
+    activeTeam: actName, isPassedTurn: passPassedCount > 0, canPass: (r?.mode === "pass" || r?.mode === "memory") && !!actName,
     twoPartState, blanksState, blanksTurnPopupOpen,
     blanksHasMoreTeams: passPassedCount + 1 < teamOrder.length,
     pendingTxt, submissions: subArr, teams: teamArr
@@ -1183,6 +1223,7 @@ function scoreBlanksTurn() {
     : (hasMoreTeams ? `↪ ${remaining} blank(s) remaining — moving to next team!` : `All teams tried — ${remaining} blank(s) left for Final Reveal.`);
   document.getElementById("turnResLeaderboard").innerHTML = Object.values(teams).sort((a,b) => b.score - a.score)
     .map((tm, i) => `<div class="lb-item"><b>#${i+1} ${esc(tm.name)}</b><span class="lb-score">${tm.score} pts</span></div>`).join("");
+  document.getElementById("turnPassBtn")?.classList.toggle("hidden", !(remaining > 0 && hasMoreTeams));
   document.getElementById("turnResultOverlay").classList.remove("hidden");
   blanksTurnPopupOpen = true;
 }
@@ -1313,6 +1354,8 @@ function revealAnswer() {
     ? blanksState.map(b => `<div class="sub-row"><span><b>Blank ${b.idx+1}:</b> ${b.ans}</span><span style="color:${b.solvedBy?'#6ee7b7':'#94a3b8'};font-weight:700;">${b.solvedBy ? "✅ " + b.solvedBy : "Unsolved"}</span></div>`).join("")
     : "No points this time.");
   document.getElementById("revLeaderboard").innerHTML = Object.values(teams).sort((a,b) => b.score - a.score).map((t, i) => `<div class="lb-item"><b>#${i+1} ${t.name}</b><span class="lb-score">${t.score} pts</span></div>`).join("");
+  const hasRev = Boolean(q.revealMedia || (q.type || "").toLowerCase() === "mutedvideo");
+  document.getElementById("revPlayClipBtn")?.classList.toggle("hidden", !hasRev);
   document.getElementById("revealOverlay").classList.remove("hidden");
   syncHostRemotes();
 }
@@ -1688,7 +1731,34 @@ function renderRemote(m) {
   const sel = $("hrRoundSelect");
   if (document.activeElement !== sel) sel.innerHTML = m.rounds.map(r => `<option value="${r.idx}" ${r.idx === m.curRoundIdx ? "selected" : ""}>${r.name}</option>`).join("");
   const intro = m.qNum === 0, over = m.qNum > m.totalQ, live = !intro && !over;
-  $("hrMeta").textContent = live ? `Question ${m.qNum} of ${m.totalQ}` : over ? "Round complete" : "Round intro on TV";
+  $("hrMeta").textContent = live ? `Question ${m.qNum} of ${m.totalQ} • ${m.mode.toUpperCase()}` : over ? "Round complete" : "Round intro on TV";
+  const tb = $("hrTurnBanner");
+  if (tb) {
+    tb.className = "hr-turn-banner";
+    if (!live) {
+      tb.classList.add("hidden");
+    } else if (m.mode === "all" || m.mode === "match") {
+      tb.classList.add("is-all");
+      tb.textContent = "👥 QUESTION FOR: ALL TEAMS";
+    } else if (m.mode === "buzzer") {
+      if (m.activeTeam) {
+        tb.textContent = `🚨 BUZZED FIRST: ${m.activeTeam}`;
+      } else {
+        tb.classList.add("is-all");
+        tb.textContent = "🚨 OPEN BUZZER — ALL TEAMS";
+      }
+    } else if (m.activeTeam) {
+      if (m.isPassedTurn) {
+        tb.classList.add("is-passed");
+        tb.textContent = `↪ PASSED TO: ${m.activeTeam}`;
+      } else {
+        tb.textContent = `🎯 QUESTION FOR: ${m.activeTeam}`;
+      }
+    } else {
+      tb.classList.add("is-passed");
+      tb.textContent = m.teams.length ? "⏹️ All teams tried this question" : "⚠️ No teams connected yet";
+    }
+  }
   $("hrQText").textContent = live ? m.qText : "";
   $("hrSecretAns").textContent = "🔑 " + m.answer; $("hrSecretAns").classList.toggle("hidden", !live);
   const b = (label, cmd, cls = "btn-ghost", payload = "") => `<button class="${cls} hr-big-btn" style="flex:1 1 45%" onclick="sendHostCmd('${cmd}'${payload})">${label}</button>`;
