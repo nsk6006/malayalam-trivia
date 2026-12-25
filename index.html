@@ -1179,7 +1179,7 @@ function renderLaptopDock(m) {
   else if (m.scored) h = rev + b("▶ Next Question", "next", "btn-primary");
   else if (!m.qRevealedOnTV) h = media + b("👁️ Show Question & Start Timer", "showQuestion", "btn-green");
   else {
-    if (m.mode === "blanks" && m.blanksState) {
+    if (m.blanksState) {
       if (m.blanksTurnPopupOpen) {
         const rem = m.blanksState.filter(x => !x.solvedBy).length;
         if (rem > 0 && m.blanksHasMoreTeams) h += b("↪ Pass Remaining to Next Team", "passBlanksNext", "btn-primary");
@@ -1197,7 +1197,6 @@ function renderLaptopDock(m) {
               + b("↪", "markBlank", `btn-ghost ${x.turnResult==='pass'?'btn-picked':''}`, `,{idx:${x.idx},res:'pass'}`);
           }
         });
-        h += b("📢 Score Turn & Reveal Right", "scoreBlanksTurn", "btn-primary");
       }
     }
     else if (m.activeTeam && !m.done) {
@@ -1850,7 +1849,7 @@ function revealAnswer() {
         if (ok) st.right++; else st.wrong++;
       }
     });
-  } else if (r.mode === "blanks") {
+  } else if (blanksState) {
     if (curDirectTeamId) {
       const dt = getTeamById(curDirectTeamId);
       if (dt) {
@@ -1905,12 +1904,12 @@ function revealAnswer() {
   });
   rows.some(x => x[1] > 0) ? AudioFX.correct() : AudioFX.wrong();
   renderLeaderboard(); saveHostState();
-  document.getElementById("revAnswerText").textContent = (r.mode === "blanks" && blanksState)
+  document.getElementById("revAnswerText").textContent = blanksState
     ? blanksState.map(b => `(${b.label || String.fromCharCode(97 + b.idx)}) ${b.ans}`).join("  |  ")
     : (q.answer || q.options?.[q.correctIndex] || "");
   document.getElementById("revMediaBox").classList.add("hidden");
-  document.getElementById("revTeamBreakdown").innerHTML = html || ((r.mode === "blanks" && blanksState)
-    ? blanksState.map(b => `<div class="sub-row"><span><b>Blank ${b.idx+1}:</b> ${b.ans}</span><span style="color:${b.solvedBy?'#6ee7b7':'#94a3b8'};font-weight:700;">${b.solvedBy ? "✅ " + b.solvedBy : "Unsolved"}</span></div>`).join("")
+  document.getElementById("revTeamBreakdown").innerHTML = html || (blanksState
+    ? blanksState.map(b => `<div class="sub-row"><span><b>(${b.label || String.fromCharCode(97 + b.idx)}):</b> ${b.ans}</span><span style="color:${b.solvedBy?'#6ee7b7':'#94a3b8'};font-weight:700;">${b.solvedBy ? "✅ " + b.solvedBy : "Unsolved"}</span></div>`).join("")
     : "No points this time.");
   document.getElementById("revLeaderboard").innerHTML = Object.values(teams).sort((a,b) => b.score - a.score).map((t, i) => `<div class="lb-item"><b>#${i+1} ${t.name}</b><span class="lb-score">${t.score} pts</span></div>`).join("");
   const hasRev = Boolean(q.revealMedia || (q.type || "").toLowerCase() === "mutedvideo");
@@ -2369,7 +2368,7 @@ function renderRemote(m) {
   else if (!m.qRevealedOnTV) h = row(media) + row(b("👁 Show question & start timer", "showQuestion", "btn-green"));
   else {
     let g = "";
-    if (m.mode === "blanks" && m.blanksState) {
+    if (m.blanksState) {
       if (m.blanksTurnPopupOpen) {
         const rem = m.blanksState.filter(x => !x.solvedBy).length;
         h += `<div class="pending-tag" style="display:block;text-align:center;">Turn Result Shown on TV</div>`;
@@ -2385,7 +2384,6 @@ function renderRemote(m) {
           (x.solvedBy ? `<div style="color:#6ee7b7;font-weight:700;">✅ Solved by ${x.solvedBy}</div>` :
             [["✓ Right","right","btn-green"],["✗ Wrong","wrong","btn-red"],["↪ Pass","pass","btn-ghost"]].map(([t, res, cls]) =>
               `<button class="${cls} hr-big-btn ${x.turnResult===res?'btn-picked':''}" style="flex:1" onclick="sendHostCmd('markBlank',{idx:${x.idx},res:'${res}'})">${t}</button>`).join(""))).join("");
-        h += `<div style="margin-top:10px;font-weight:800;color:#93c5fd">Answering: ${m.activeTeam}</div>` + row(g) + row(b("📢 Score Turn & Reveal Right", "scoreBlanksTurn", "btn-primary"));
       }
     }
     else if (m.activeTeam && !m.done) {
