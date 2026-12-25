@@ -262,6 +262,37 @@
     display: flex; flex-wrap: wrap; justify-content: center; gap: 10px;
     margin-top: 18px; padding-top: 14px; border-top: 1px solid #334155;
   }
+
+  /* FINAL TEAM STATS OVERLAY */
+  .stats-card {
+    background: var(--card); border: 2px solid var(--accent); border-radius: 20px;
+    max-width: 1120px; width: 100%; max-height: 92vh; overflow: auto;
+    padding: 24px 26px; text-align: center; animation: popIn .3s ease;
+  }
+  .stats-table-wrap { overflow-x: auto; margin: 14px 0; border-radius: 12px; border: 1px solid #334155; }
+  .stats-table { width: 100%; border-collapse: collapse; font-size: .95rem; text-align: center; }
+  .stats-table th {
+    background: var(--card2); color: var(--accent); padding: 11px 10px;
+    font-weight: 800; border-bottom: 2px solid #334155; white-space: nowrap;
+  }
+  .stats-table td {
+    padding: 11px 10px; border-bottom: 1px solid #1e293b; font-weight: 700;
+  }
+  .stats-table tr:nth-child(even) td { background: rgba(15,23,42,.55); }
+  .stats-table td.team-col, .stats-table th.team-col { text-align: left; padding-left: 14px; }
+  .st-right { color: #6ee7b7; } .st-wrong { color: #fca5a5; } .st-skip { color: #94a3b8; }
+  .st-total { color: var(--accent); font-size: 1.15rem; font-weight: 900; background: rgba(245,158,11,.1); }
+  .eq-pill {
+    display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: .78rem;
+    font-weight: 800; margin-left: 8px; vertical-align: middle;
+  }
+  .eq-ok { background: rgba(16,185,129,.2); color: #6ee7b7; border: 1px solid var(--green); }
+  .eq-warn { background: rgba(245,158,11,.2); color: #fcd34d; border: 1px solid var(--accent); }
+
+  /* YOUTUBE FROZEN FRAME (BUZZER SNAPSHOT) */
+  .yt-clean-wrap.is-frame { max-width: 820px; }
+  .yt-clean-wrap.is-frame.frame-ready .yt-paused-mask { opacity: 0; pointer-events: none; }
+  .media-box.buzzer-media img { max-height: 460px; width: auto; }
 </style>
 </head>
 <body>
@@ -354,6 +385,7 @@
         <button class="btn-ghost" onclick="execHostCmd('toggleSidebar')">◫ Sidebar</button>
         <button class="btn-ghost" onclick="execHostCmd('toggleQR')">📱 QR</button>
         <button class="btn-primary" onclick="execHostCmd('champion')">🏆 Champion</button>
+        <button class="btn-blue" onclick="execHostCmd('showStats')">📊 Stats</button>
         <span style="font-size:.75rem;color:var(--muted);margin-left:auto;">Keys: ←/→ Nav • Esc Exit FS</span>
       </div>
     </div>
@@ -429,7 +461,25 @@
       <div id="pod3" class="podium-col pod-3"><div style="font-size:1.5rem;">🥉</div><div id="pod3Name" style="font-weight:800;margin-top:6px;">-</div><div id="pod3Score" style="font-size:.9rem;">0 pts</div></div>
     </div>
     <div class="overlay-dock setup-only">
+      <button class="btn-primary" onclick="execHostCmd('showStats')">📊 Show Full Stats</button>
       <button class="btn-ghost" onclick="closePopups()">✕ Close Podium</button>
+    </div>
+  </div>
+</div>
+
+<!-- FINAL TEAM STATS OVERLAY -->
+<div id="statsOverlay" class="overlay-bg hidden">
+  <div class="stats-card">
+    <h1 style="margin:0 0 6px;color:var(--accent);font-size:2rem;">📊 Final Team Statistics <span id="statsEqBadge"></span></h1>
+    <div id="statsSubtitle" style="color:var(--muted);font-size:.9rem;margin-bottom:10px;">Round-by-round breakdown & overall performance</div>
+    <div class="stats-table-wrap">
+      <table class="stats-table" id="statsTable"></table>
+    </div>
+    <div id="statsLegend" style="font-size:.8rem;color:var(--muted);text-align:left;margin-top:8px;"></div>
+    <div class="overlay-dock setup-only">
+      <button class="btn-green" onclick="exportStatsExcel()">⬇️ Export Stats (.xlsx)</button>
+      <button class="btn-primary" onclick="execHostCmd('champion')">🏆 Champion Podium</button>
+      <button class="btn-ghost" onclick="closePopups()">✕ Close</button>
     </div>
   </div>
 </div>
@@ -490,7 +540,8 @@
       <button class="btn-ghost" onclick="sendHostCmd('toggleBreak')">☕ Break</button>
       <button class="btn-ghost" onclick="sendHostCmd('toggleSidebar')">◫ Scoreboard</button>
       <button class="btn-ghost" onclick="sendHostCmd('toggleQR')">📱 QR code</button>
-      <button class="btn-primary" style="grid-column:span 2" onclick="sendHostCmd('champion')">🏆 Crown Champion</button>
+      <button class="btn-primary" onclick="sendHostCmd('champion')">🏆 Champion</button>
+      <button class="btn-blue" onclick="sendHostCmd('showStats')">📊 Final Stats</button>
     </div>
   </details>
 </div>
@@ -624,7 +675,7 @@ let ytPlayer = null, ytReady = false, ytWant = false, ytCheckInt = null, localMe
 
 function setMediaFullscreen(on) { document.getElementById(activeMediaBoxId)?.classList.toggle("fs-active", on); }
 
-function renderMediaInto(containerId, rawSpec, typeStr, muted, autoplay) {
+function renderMediaInto(containerId, rawSpec, typeStr, muted, autoplay, freezeFrame = false) {
   stopActiveMedia();
   activeMediaBoxId = containerId;
   const box = document.getElementById(containerId);
@@ -637,12 +688,15 @@ function renderMediaInto(containerId, rawSpec, typeStr, muted, autoplay) {
 
   if (spec.ytId) {
     if (location.protocol === "file:") return fail("YouTube does not play from a double-clicked file. Open the GitHub Pages link instead.");
-    if (containerId === "mediaBox" && /audio|music/i.test(typeStr)) box.classList.add("audio-only");
-    const wrap = document.createElement("div"); wrap.className = "yt-clean-wrap";
+    const isFrame = freezeFrame || /frame|snap/i.test(typeStr || "");
+    if (!isFrame && containerId === "mediaBox" && /audio|music/i.test(typeStr)) box.classList.add("audio-only");
+    const wrap = document.createElement("div"); wrap.className = "yt-clean-wrap" + (isFrame ? " is-frame" : "");
     const div = document.createElement("div"); div.id = containerId + "_yt";
-    const mask = document.createElement("div"); mask.className = "yt-paused-mask"; mask.textContent = "🎬 Ready — Tap Play";
+    const mask = document.createElement("div"); mask.className = "yt-paused-mask";
+    mask.textContent = isFrame ? "🖼️ Loading frame..." : "🎬 Ready — Tap Play";
     wrap.appendChild(div); wrap.appendChild(mask); box.appendChild(wrap);
     ytWant = autoplay;
+    let frameCaptured = false;
     const create = () => {
       if (!div.isConnected) return;
       if (!(window.YT && YT.Player)) return setTimeout(create, 300);
@@ -650,10 +704,32 @@ function renderMediaInto(containerId, rawSpec, typeStr, muted, autoplay) {
         width: "640", height: "360", videoId: spec.ytId,
         playerVars: { start: Math.floor(spec.start), controls: 0, rel: 0, iv_load_policy: 3, disablekb: 1, fs: 0, playsinline: 1 },
         events: {
-          onReady: () => { if (me !== ytPlayer) return; ytReady = true; muted ? me.mute() : me.unMute(); if (ytWant) playMedia(); },
+          onReady: () => {
+            if (me !== ytPlayer) return;
+            ytReady = true;
+            if (isFrame) {
+              me.mute();
+              me.seekTo(spec.start || 0, true);
+              me.playVideo();
+            } else {
+              muted ? me.mute() : me.unMute();
+              if (ytWant) playMedia();
+            }
+          },
           onError: e => fail([101,150].includes(e.data) ? "The YouTube owner blocked embedding. Use another link or a local file." : `YouTube error ${e.data}. Check the link.`),
           onStateChange: e => {
             if (me !== ytPlayer) return;
+            if (isFrame) {
+              if (e.data === YT.PlayerState.PLAYING && !frameCaptured) {
+                frameCaptured = true;
+                setTimeout(() => {
+                  if (me !== ytPlayer) return;
+                  me.pauseVideo();
+                  wrap.classList.add("frame-ready");
+                }, 220);
+              }
+              return;
+            }
             clearInterval(ytCheckInt);
             if (e.data === YT.PlayerState.PLAYING) {
               wrap.classList.add("is-playing");
@@ -725,11 +801,12 @@ let curRoundIdx = 0, curQIdx = -1, curQList = [];
 let timerInt = null, timeLeft = 0, timerPaused = false, questionOpen = false, qRevealedOnTV = false;
 let submissions = {}, buzzQueue = [], passIndex = 0, passPassedCount = 0, activeTeamId = null;
 let pendingGrade = null, lastMemorySceneKey = "", twoPartState = null, blanksState = null, blanksTurnPopupOpen = false, rapidCount = 0, matchState = null;
+let autoBalance = true, roundBalanceInfo = { skipped: 0, notEnough: false, infoText: "", warnText: "" };
 
 function saveHostState() {
   if (role !== "host") return;
   const cleanTeams = {};
-  Object.entries(teams).forEach(([k, t]) => cleanTeams[k] = { id: t.id, name: t.name, score: t.score });
+  Object.entries(teams).forEach(([k, t]) => cleanTeams[k] = { id: t.id, name: t.name, score: t.score, stats: ensureTeamStats(t) });
   localStorage.setItem(HOST_KEY, JSON.stringify({ roomCode, GAME_DATA, QUESTION_BANK, teams: cleanTeams, teamOrder, curRoundIdx }));
 }
 function resetGameConfirm() { if (confirm("Start a brand new game?")) { localStorage.removeItem(HOST_KEY); location.reload(); } }
@@ -756,7 +833,7 @@ function initHost(isRestore) {
   if (saved && saved.roomCode) {
     roomCode = saved.roomCode; GAME_DATA = saved.GAME_DATA || GAME_DATA; QUESTION_BANK = saved.QUESTION_BANK || QUESTION_BANK;
     teamOrder = saved.teamOrder || []; teams = {};
-    Object.entries(saved.teams || {}).forEach(([k, t]) => teams[k] = { ...t, online: false, tabAlert: false, conn: null });
+    Object.entries(saved.teams || {}).forEach(([k, t]) => { teams[k] = { ...t, online: false, tabAlert: false, conn: null }; ensureTeamStats(teams[k]); });
     curRoundIdx = saved.curRoundIdx || 0;
   } else {
     roomCode = Array.from({length: 4}, () => "ABCDEFGHJKLMNPQRSTUVWXYZ"[Math.floor(Math.random()*24)]).join("");
@@ -790,6 +867,120 @@ function startHostPeer(code) {
   peer.on("error", err => { if (err.type === "unavailable-id") setTimeout(() => startHostPeer(code), 2500); });
 }
 
+
+function newTeamStats() { return { attended: 0, right: 0, wrong: 0, skipped: 0, passRight: 0, roundPts: {} }; }
+function ensureTeamStats(t) {
+  if (!t) return newTeamStats();
+  if (!t.stats) t.stats = newTeamStats();
+  if (!t.stats.roundPts) t.stats.roundPts = {};
+  return t.stats;
+}
+function addRoundPts(t, rName, delta) {
+  if (!t || !delta) return;
+  const st = ensureTeamStats(t);
+  const key = rName || "Bonus";
+  st.roundPts[key] = (st.roundPts[key] || 0) + delta;
+}
+
+let qOutcomes = [], curDirectTeamId = null;
+
+function showStatsOverlay() {
+  ["revealOverlay","turnResultOverlay","champOverlay","statsOverlay","breakOverlay"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
+  renderStatsOverlay();
+  document.getElementById("statsOverlay").classList.remove("hidden");
+  AudioFX.chime();
+}
+
+function renderStatsOverlay() {
+  const esc = s => String(s ?? "").replace(/</g, "&lt;");
+  const sorted = Object.values(teams).sort((a, b) => b.score - a.score);
+  const rounds = GAME_DATA.rounds || [];
+  const table = document.getElementById("statsTable");
+  if (!sorted.length) {
+    table.innerHTML = "<tr><td style='padding:24px;color:var(--muted);'>No teams connected yet.</td></tr>";
+    document.getElementById("statsEqBadge").innerHTML = "";
+    document.getElementById("statsLegend").innerHTML = "";
+    return;
+  }
+
+  // Check if Questions Attended is equal across all teams
+  const attCounts = sorted.map(t => ensureTeamStats(t).attended);
+  const allEqual = attCounts.every(c => c === attCounts[0]);
+  document.getElementById("statsEqBadge").innerHTML = allEqual
+    ? `<span class="eq-pill eq-ok">✅ Equal Turns (${attCounts[0]} Qs each)</span>`
+    : `<span class="eq-pill eq-warn">⚠️ Uneven (${Math.min(...attCounts)}–${Math.max(...attCounts)} Qs)</span>`;
+
+  // Collect all round names (from GAME_DATA + any extra keys in team roundPts)
+  const roundNames = rounds.map(r => r.name);
+  sorted.forEach(t => {
+    Object.keys(ensureTeamStats(t).roundPts).forEach(rn => {
+      if (!roundNames.includes(rn)) roundNames.push(rn);
+    });
+  });
+
+  const roundHeaders = roundNames.map((rn, i) => `<th title="${esc(rn)}">R${i+1}</th>`).join("");
+  let html = `<thead><tr>
+    <th class="team-col">Team</th>
+    <th>Attended</th>
+    <th class="st-right">✓ Right</th>
+    <th class="st-wrong">✗ Wrong</th>
+    <th class="st-skip">⏭ Skipped</th>
+    ${roundHeaders}
+    <th>🏆 Total</th>
+  </tr></thead><tbody>`;
+
+  sorted.forEach((t, idx) => {
+    const st = ensureTeamStats(t);
+    const medal = idx === 0 ? "🥇 " : idx === 1 ? "🥈 " : idx === 2 ? "🥉 " : `#${idx+1} `;
+    const rCells = roundNames.map(rn => {
+      const v = st.roundPts[rn] ?? 0;
+      const col = v > 0 ? "#6ee7b7" : v < 0 ? "#fca5a5" : "#64748b";
+      return `<td style="color:${col};">${v > 0 ? "+" + v : v}</td>`;
+    }).join("");
+    html += `<tr>
+      <td class="team-col">${medal}${esc(t.name)}</td>
+      <td>${st.attended}</td>
+      <td class="st-right">${st.right}</td>
+      <td class="st-wrong">${st.wrong}</td>
+      <td class="st-skip">${st.skipped}</td>
+      ${rCells}
+      <td class="st-total">${t.score}</td>
+    </tr>`;
+  });
+  html += "</tbody>";
+  table.innerHTML = html;
+  document.getElementById("statsLegend").innerHTML =
+    "<b>Rounds:</b> " + roundNames.map((rn, i) => `<span><b>R${i+1}:</b> ${esc(rn)}</span>`).join(" &nbsp;•&nbsp; ");
+}
+
+async function exportStatsExcel() {
+  const sorted = Object.values(teams).sort((a, b) => b.score - a.score);
+  if (!sorted.length) return alert("No team stats to export yet.");
+  const roundNames = (GAME_DATA.rounds || []).map(r => r.name);
+  sorted.forEach(t => {
+    Object.keys(ensureTeamStats(t).roundPts).forEach(rn => { if (!roundNames.includes(rn)) roundNames.push(rn); });
+  });
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Final Team Stats");
+  const headers = ["Rank", "Team", "Questions Attended", "Right", "Wrong", "Skipped", ...roundNames, "Total Points"];
+  ws.addRow(headers);
+  ws.getRow(1).font = { bold: true };
+  sorted.forEach((t, idx) => {
+    const st = ensureTeamStats(t);
+    ws.addRow([
+      idx + 1, t.name, st.attended, st.right, st.wrong, st.skipped,
+      ...roundNames.map(rn => st.roundPts[rn] ?? 0),
+      t.score
+    ]);
+  });
+  ws.columns.forEach(c => { c.width = Math.max(14, (c.header?.length || 10) + 4); });
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = "Malayalam_Trivia_Final_Stats.xlsx";
+  a.click();
+}
+
 function getTeamById(id) { return Object.values(teams).find(t => t.id === id); }
 
 
@@ -797,7 +988,7 @@ let peekAns = false;
 
 function closePopups() {
   stopActiveMedia();
-  ["revealOverlay","turnResultOverlay","champOverlay"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
+  ["revealOverlay","turnResultOverlay","champOverlay","statsOverlay"].forEach(id => document.getElementById(id)?.classList.add("hidden"));
   blanksTurnPopupOpen = false;
   syncHostRemotes();
 }
@@ -830,6 +1021,8 @@ function execHostCmd(cmd, payload) {
   else if (cmd === "toggleSidebar") { sidebarHidden = !sidebarHidden; document.getElementById("hostView").classList.toggle("hide-sidebar", sidebarHidden); }
   else if (cmd === "toggleBreak") { onBreak = !onBreak; document.getElementById("breakOverlay").classList.toggle("hidden", !onBreak); if (onBreak) { pauseTimerOnly(); AudioFX.chime(); } }
   else if (cmd === "champion") startChampionReveal();
+  else if (cmd === "showStats") showStatsOverlay();
+  else if (cmd === "closePopups") closePopups();
   else if (cmd === "manualAdj") manualAdj(p.teamId, p.delta);
   else if (cmd === "clearTab") clearTab(p.teamId);
   else if (cmd === "rapidAdj" && !scored) {
@@ -844,6 +1037,9 @@ function execHostCmd(cmd, payload) {
   else if (cmd === "markBlank") markBlank(p.idx, p.res);
   else if (cmd === "scoreBlanksTurn") scoreBlanksTurn();
   else if (cmd === "passBlanksNext") passBlanksNext();
+  else if (cmd === "toggleAutoBalance") { autoBalance = !autoBalance; if (curQIdx === -1) refreshBalancedRound(); renderBuilder(); }
+  else if (cmd === "switchToBuzzer") { if (r) { r.mode = "buzzer"; saveHostState(); selectRound(curRoundIdx); } }
+  else if (cmd === "nextMemoryVideo") skipToNextMemoryVideo();
   syncHostRemotes();
 }
 
@@ -865,10 +1061,13 @@ function renderLaptopDock(m) {
   const rev = m.hasRevealMedia ? b("🎵 Play Reveal Clip", "playRevealMedia", "btn-purple") : "";
 
   let h = "";
-  if (intro) h = b("▶ Start First Question", "next", "btn-primary");
+  if (m.balanceInfo?.warnText) h += `<span style="color:#fca5a5;font-size:.82rem;font-weight:700;">${m.balanceInfo.warnText}</span>`;
+  else if (m.balanceInfo?.infoText && intro) h += `<span style="color:#6ee7b7;font-size:.82rem;font-weight:700;">${m.balanceInfo.infoText}</span>`;
+  if (m.balanceInfo?.notEnough) h += b("🚨 Switch Round to Buzzer", "switchToBuzzer", "btn-red");
+  if (intro) h += b("▶ Start First Question", "next", "btn-primary") + b(m.autoBalance ? "⚖️ Even Turns: ON" : "⚖️ Even Turns: OFF", "toggleAutoBalance", "btn-ghost");
   else if (over) h = m.curRoundIdx + 1 < m.rounds.length
     ? b("▶ Next Round", "selectRound", "btn-primary", `,{idx:${m.curRoundIdx + 1}}`)
-    : b("🏆 Crown Champion", "champion", "btn-primary");
+    : b("🏆 Crown Champion", "champion", "btn-primary") + b("📊 Show Final Stats", "showStats", "btn-blue");
   else if (m.scored) h = rev + b("▶ Next Question", "next", "btn-primary");
   else if (!m.qRevealedOnTV) h = media + b("👁️ Show Question & Start Timer", "showQuestion", "btn-green");
   else {
@@ -910,6 +1109,7 @@ function renderLaptopDock(m) {
       }
     }
     if (m.pendingTxt) h += `<span class="pending-tag" style="margin:0;">Noted: ${m.pendingTxt}</span>` + b("↺ Undo", "undoMarks");
+    if (m.mode === "memory") h += b("⏭️ Next Video", "nextMemoryVideo", "btn-ghost");
     h += media + rev + b("✅ Reveal & Score", "reveal", "btn-green");
   }
   document.getElementById("ldActions").innerHTML = h;
@@ -939,9 +1139,10 @@ function handleHostMessage(conn, msg) {
   if (msg.type === "join") {
     const raw = (msg.team || "").trim().slice(0, 20); if (!raw) return;
     const key = raw.toLowerCase();
-    if (!teams[key]) { teams[key] = { id: "t" + Date.now() + Math.floor(Math.random()*99), name: raw, score: 0, online: true, tabAlert: false, conn }; teamOrder.push(key); }
+    if (!teams[key]) { teams[key] = { id: "t" + Date.now() + Math.floor(Math.random()*99), name: raw, score: 0, online: true, tabAlert: false, conn, stats: newTeamStats() }; teamOrder.push(key); }
     else { teams[key].conn = conn; teams[key].online = true; teams[key].tabAlert = false; }
     conn.send({ type: "joined", team: teams[key].name, score: teams[key].score });
+    if (curQIdx === -1) refreshBalancedRound();
     renderLeaderboard(); saveHostState(); syncHostRemotes();
     if (questionOpen && qRevealedOnTV) pushQuestionToPlayer(key);
   }
@@ -997,6 +1198,7 @@ function syncHostRemotes() {
     activeTeam: actName, isPassedTurn: passPassedCount > 0, canPass: (r?.mode === "pass" || r?.mode === "memory") && !!actName,
     twoPartState, blanksState, blanksTurnPopupOpen,
     blanksHasMoreTeams: passPassedCount + 1 < teamOrder.length,
+    autoBalance, balanceInfo: roundBalanceInfo,
     pendingTxt, submissions: subArr, teams: teamArr
   };
   renderLaptopDock(payload);
@@ -1005,16 +1207,105 @@ function syncHostRemotes() {
 
 function updateSplashRules() {
   const r = GAME_DATA.rounds[curRoundIdx]; if (!r) return;
-  document.getElementById("splashRules").textContent = `${r.mode.toUpperCase()} • +${r.points} / -${r.minus}${r.passPoints ? ' • Pass +'+r.passPoints : ''} • ${r.timer}s`;
+  const qNote = curQList.length ? ` • ${curQList.length} Qs` : "";
+  document.getElementById("splashRules").textContent = `${r.mode.toUpperCase()}${qNote} • +${r.points} / -${r.minus}${r.passPoints ? ' • Pass +'+r.passPoints : ''}${r.mode === "buzzer" ? " • No Timer" : " • " + r.timer + "s"}`;
   document.getElementById("roundModePill").textContent = r.mode.toUpperCase();
+}
+
+
+const TURN_MODES = ["pass","double","anthakshari","rapid","memory","blanks"];
+
+function buildBalancedQuestions(r) {
+  const qs = r?.questions || [];
+  const N = teamOrder.length;
+  if (!r || !TURN_MODES.includes(r.mode)) {
+    return { list: [...qs], skipped: 0, notEnough: false, infoText: "", warnText: "" };
+  }
+  if (!autoBalance) {
+    return { list: [...qs], skipped: 0, notEnough: false, infoText: `⚖️ Auto-Balance OFF (${qs.length} Qs)`, warnText: "" };
+  }
+  if (N < 2) {
+    return { list: [...qs], skipped: 0, notEnough: false, infoText: N === 0 ? "⚖️ Auto-balances once 2+ teams join" : "", warnText: "" };
+  }
+
+  if (r.mode === "memory") {
+    // Group consecutive questions by sceneGroup (or mediaFile)
+    const scenes = [];
+    qs.forEach((q, idx) => {
+      const key = q.sceneGroup ? `sg_${q.sceneGroup}` : (q.mediaFile || `row_${idx}`);
+      if (!scenes.length || scenes[scenes.length - 1].key !== key) scenes.push({ key, items: [q] });
+      else scenes[scenes.length - 1].items.push(q);
+    });
+    const list = [];
+    let skipped = 0, shortScenes = 0;
+    scenes.forEach(sc => {
+      if (sc.items.length >= N) {
+        const keep = Math.floor(sc.items.length / N) * N;
+        list.push(...sc.items.slice(0, keep));
+        skipped += (sc.items.length - keep);
+      } else {
+        shortScenes++;
+        skipped += sc.items.length;
+      }
+    });
+    if (list.length === 0) {
+      // Every video had fewer Qs than teams — don't leave round empty!
+      return {
+        list: [...qs], skipped: 0, notEnough: true, infoText: "",
+        warnText: `⚠️ Each video has < ${N} Qs (${qs.length} total for ${N} teams) — switch to Buzzer or add more Qs!`
+      };
+    }
+    const turnsEach = list.length / N;
+    const warnText = shortScenes ? `⚠️ Skipped ${shortScenes} short video(s) with < ${N} Qs.` : "";
+    const infoText = `⚖️ Balanced for ${N} teams: ${list.length} Qs (${turnsEach}/team${skipped ? `, ${skipped} skipped` : ""})`;
+    return { list, skipped, notEnough: false, infoText, warnText };
+  }
+
+  // Standard turn-based rounds (pass, double, blanks, anthakshari, rapid)
+  if (qs.length < N) {
+    return {
+      list: [...qs], skipped: 0, notEnough: true, infoText: "",
+      warnText: `⚠️ Only ${qs.length} Q(s) for ${N} teams — not enough for 1 turn each! Switch to Buzzer or add ${N - qs.length} more.`
+    };
+  }
+  const keep = Math.floor(qs.length / N) * N;
+  const skipped = qs.length - keep;
+  const infoText = `⚖️ Even for ${N} teams: ${keep} Qs (${keep / N}/team${skipped ? `, ${skipped} skipped` : ""})`;
+  return { list: qs.slice(0, keep), skipped, notEnough: false, infoText, warnText: "" };
+}
+
+function refreshBalancedRound() {
+  const r = GAME_DATA.rounds[curRoundIdx]; if (!r) return;
+  const res = buildBalancedQuestions(r);
+  curQList = res.list;
+  roundBalanceInfo = { skipped: res.skipped, notEnough: res.notEnough, infoText: res.infoText, warnText: res.warnText };
+  updateSplashRules();
+}
+
+function skipToNextMemoryVideo() {
+  const r = GAME_DATA.rounds[curRoundIdx];
+  if (!r || r.mode !== "memory" || curQIdx < 0) return;
+  const cur = curQList[curQIdx];
+  const curKey = cur?.sceneGroup ? `sg_${cur.sceneGroup}` : (cur?.mediaFile || "");
+  for (let i = curQIdx + 1; i < curQList.length; i++) {
+    const k = curQList[i]?.sceneGroup ? `sg_${curQList[i].sceneGroup}` : (curQList[i]?.mediaFile || "");
+    if (k !== curKey) {
+      curQIdx = i - 1;
+      nextQuestion();
+      return;
+    }
+  }
+  // No more videos in this round -> finish round
+  curQIdx = curQList.length - 1;
+  nextQuestion();
 }
 
 function selectRound(idx, skipSave) {
   stopTimer(); stopActiveMedia(); curRoundIdx = parseInt(idx, 10);
   const r = GAME_DATA.rounds[curRoundIdx];
-  resetMarks(); curQList = [...r.questions]; curQIdx = -1; questionOpen = false; qRevealedOnTV = false;
+  resetMarks(); curQIdx = -1; questionOpen = false; qRevealedOnTV = false; refreshBalancedRound();
   activeTeamId = null; pendingGrade = null; twoPartState = null; blanksState = null; blanksTurnPopupOpen = false; matchState = null; lastMemorySceneKey = "";
-  ["revealOverlay","turnResultOverlay","champOverlay","breakOverlay"].forEach(id => document.getElementById(id).classList.add("hidden"));
+  ["revealOverlay","turnResultOverlay","champOverlay","statsOverlay","breakOverlay"].forEach(id => document.getElementById(id).classList.add("hidden"));
 
   document.getElementById("splashNum").textContent = `ROUND ${curRoundIdx + 1}`;
   document.getElementById("splashTitle").textContent = r.name;
@@ -1030,9 +1321,10 @@ function selectRound(idx, skipSave) {
 function prevQuestion() { if (curQIdx > 0) { lastMemorySceneKey = ""; curQIdx -= 2; nextQuestion(); } }
 
 function nextQuestion() {
-  ["revealOverlay","turnResultOverlay","champOverlay","breakOverlay"].forEach(id => document.getElementById(id).classList.add("hidden"));
+  ["revealOverlay","turnResultOverlay","champOverlay","statsOverlay","breakOverlay"].forEach(id => document.getElementById(id).classList.add("hidden"));
   onBreak = false; stopTimer(); stopActiveMedia();
   const r = GAME_DATA.rounds[curRoundIdx];
+  if (curQIdx === -1) refreshBalancedRound();
   curQIdx++; resetMarks();
   if (curQIdx >= curQList.length) {
     document.getElementById("roundSplash").classList.remove("hidden");
@@ -1054,17 +1346,28 @@ function nextQuestion() {
   document.getElementById("roundModePill").textContent = r.mode.toUpperCase();
   document.getElementById("roundNameDisplay").textContent = r.name;
   document.getElementById("qCounter").textContent = `Q ${curQIdx + 1} / ${curQList.length}`;
-  document.getElementById("timerBox").textContent = r.timer + "s";
+  const tBox = document.getElementById("timerBox");
+  tBox.classList.toggle("hidden", r.mode === "buzzer");
+  tBox.textContent = r.timer + "s";
+  document.getElementById("mediaBox").classList.toggle("buzzer-media", r.mode === "buzzer");
 
   ["qText","optsGrid","twoPartBox","blanksBox","rapidBox","matchBox","activeBanner","mediaPrompt","mediaBox"].forEach(id => document.getElementById(id).classList.add("hidden"));
 
+  curDirectTeamId = null;
   if (["pass","double","anthakshari","rapid","memory","blanks"].includes(r.mode) && teamOrder.length > 0) {
     passIndex = curQIdx % teamOrder.length; passPassedCount = 0;
     const t = teams[teamOrder[passIndex]];
+    curDirectTeamId = t.id;
     showActiveTeamBanner(`🎯 Turn: ${t.name}`, t.id);
   }
 
   const isMedia = Boolean(q.mediaFile);
+  // Buzzer mode: show image or frozen YouTube frame immediately & open buzzers (no question text, no timer)
+  if (r.mode === "buzzer") {
+    if (isMedia) renderMediaInto("mediaBox", q.mediaFile, q.type, true, false, true);
+    showQuestionAndStartTimer();
+    return;
+  }
   // Memory round scene-group check: plays video once per distinct sceneGroup (or mediaFile)
   const sceneKey = q.sceneGroup ? `sg_${q.sceneGroup}` : (q.mediaFile || "");
   const skipMemoryReplay = (r.mode === "memory" && sceneKey && sceneKey === lastMemorySceneKey);
@@ -1121,6 +1424,9 @@ function showQuestionAndStartTimer() {
     document.getElementById("qText").textContent = q.q; document.getElementById("qText").classList.remove("hidden");
     document.getElementById("rapidCountNum").textContent = rapidCount; document.getElementById("rapidBox").classList.remove("hidden");
   }
+  else if (r.mode === "buzzer") {
+    // Buzzer round: no question text, no timer — image/frame stays on screen until Next Question
+  }
   else {
     document.getElementById("qText").textContent = q.q; document.getElementById("qText").classList.remove("hidden");
     if (q.options && q.options.length) {
@@ -1130,7 +1436,7 @@ function showQuestionAndStartTimer() {
     }
   }
 
-  startTimer();
+  if (r.mode !== "buzzer") startTimer();
   Object.keys(teams).forEach(pushQuestionToPlayer);
   renderLeaderboard(); renderSubmissions(); syncHostRemotes();
 }
@@ -1190,23 +1496,29 @@ function scoreBlanksTurn() {
   let breakdownHtml = "";
   const esc = s => String(s || "").replace(/</g, "&lt;");
 
+  const st = ensureTeamStats(t);
   blanksState.forEach(b => {
     if (b.solvedBy) return; // already solved in an earlier turn
     const res = b.turnResult || "pass";
     if (res === "right") {
       b.solvedBy = t.name;
       netDelta += ptsRight;
+      st.right++;
+      if (passPassedCount > 0) st.passRight++;
       breakdownHtml += `<div class="sub-row score-pop"><span><b>Blank ${b.idx + 1}:</b> ✅ ${esc(b.ans)}</span><span style="color:#6ee7b7;font-weight:900;font-size:1.3rem;">+${ptsRight}</span></div>`;
     } else if (res === "wrong") {
       netDelta -= r.minus;
+      st.wrong++;
       breakdownHtml += `<div class="sub-row score-pop"><span><b>Blank ${b.idx + 1}:</b> ❌ Wrong <span style="color:var(--muted);font-size:.82rem;">(Hidden — Passing!)</span></span><span style="color:#fca5a5;font-weight:900;font-size:1.3rem;">${r.minus ? "-" + r.minus : "0"}</span></div>`;
     } else {
+      st.skipped++;
       breakdownHtml += `<div class="sub-row score-pop"><span><b>Blank ${b.idx + 1}:</b> ↪ Passed <span style="color:var(--muted);font-size:.82rem;">(Hidden — Passing!)</span></span><span style="color:var(--muted);font-weight:900;font-size:1.3rem;">0</span></div>`;
     }
     b.turnResult = null;
   });
 
   t.score += netDelta;
+  addRoundPts(t, r.name, netDelta);
   if (t.conn?.open) t.conn.send({ type: "gradeResult", correct: netDelta > 0, delta: netDelta, score: t.score });
   netDelta > 0 ? AudioFX.correct() : (netDelta < 0 ? AudioFX.wrong() : AudioFX.pass());
 
@@ -1233,7 +1545,7 @@ function passBlanksNext() {
   document.getElementById("turnResultOverlay").classList.add("hidden");
   blanksTurnPopupOpen = false;
   if (blanksState.every(b => b.solvedBy)) { revealAnswer(); return; }
-  triggerPass();
+  triggerPass(true);
 }
 
 
@@ -1257,45 +1569,52 @@ function showActiveTeamBanner(text, teamId) {
 }
 
 let marks = {}, decided = {}, done = false, scored = false;
-function resetMarks() { decided = {}; marks = {}; done = false; scored = false; }
+function resetMarks() { decided = {}; marks = {}; qOutcomes = []; done = false; scored = false; }
 const addMark = (id, d) => marks[id] = (marks[id] || 0) + d;
 function markRight() {
   const r = GAME_DATA.rounds[curRoundIdx];
   if (done || scored || !activeTeamId) return;
   const pts = passPassedCount > 0 && r.passPoints ? r.passPoints : r.points;
-  done = true; addMark(activeTeamId, pts); pauseTimerOnly();
+  done = true; addMark(activeTeamId, pts);
+  qOutcomes.push({ teamId: activeTeamId, result: "right", isPass: passPassedCount > 0 });
+  pauseTimerOnly();
 }
 function markWrong() {
   const r = GAME_DATA.rounds[curRoundIdx];
   if (done || scored || !activeTeamId) return;
   addMark(activeTeamId, -r.minus);
+  qOutcomes.push({ teamId: activeTeamId, result: "wrong", isPass: passPassedCount > 0 });
   if (r.mode === "anthakshari") { done = true; pauseTimerOnly(); return; }
-  if (r.mode !== "buzzer") return triggerPass();
+  if (r.mode !== "buzzer") return triggerPass(true);
   AudioFX.pass(); buzzQueue.shift();
   if (buzzQueue.length) return showActiveTeamBanner(`🚨 Next: ${teams[buzzQueue[0]].name}`, teams[buzzQueue[0]].id);
   activeTeamId = null; document.getElementById("activeBannerText").textContent = "Buzzers open again!";
   Object.entries(teams).forEach(([k, t]) => { if (marks[t.id] === undefined) pushQuestionToPlayer(k); });
-  questionOpen = true; if (timeLeft > 0) { stopTimer(); runTimerLoop(); }
+  questionOpen = true; if (r.mode !== "buzzer" && timeLeft > 0) { stopTimer(); runTimerLoop(); }
 }
 function markPart(i, res) {
   const r = GAME_DATA.rounds[curRoundIdx], x = twoPartState?.[i];
   if (done || scored || !activeTeamId || !x || x.solvedBy || decided[i]) return;
   decided[i] = res;
-  if (res === "right") { addMark(activeTeamId, passPassedCount > 0 && r.passPoints ? r.passPoints : r.points); x.solvedBy = getTeamById(activeTeamId).name; AudioFX.chime(); }
-  else if (res === "wrong") addMark(activeTeamId, -r.minus);
+  if (res === "right") { addMark(activeTeamId, passPassedCount > 0 && r.passPoints ? r.passPoints : r.points); x.solvedBy = getTeamById(activeTeamId).name; AudioFX.chime(); qOutcomes.push({ teamId: activeTeamId, result: "right", isPass: passPassedCount > 0 }); }
+  else if (res === "wrong") { addMark(activeTeamId, -r.minus); qOutcomes.push({ teamId: activeTeamId, result: "wrong", isPass: passPassedCount > 0 }); }
+  else { qOutcomes.push({ teamId: activeTeamId, result: "skipped", isPass: passPassedCount > 0 }); }
   renderTwoPartTV();
   if (twoPartState.every(y => y.solvedBy)) { done = true; pauseTimerOnly(); }
-  else if (twoPartState.every((y, k) => y.solvedBy || decided[k])) triggerPass();
+  else if (twoPartState.every((y, k) => y.solvedBy || decided[k])) triggerPass(true);
 }
 function undoMarks() {
   if (scored) return;
-  marks = {}; decided = {}; done = false; passPassedCount = 0;
+  marks = {}; decided = {}; qOutcomes = []; done = false; passPassedCount = 0;
   if (twoPartState) { twoPartState.forEach(x => x.solvedBy = null); renderTwoPartTV(); }
   const mode = GAME_DATA.rounds[curRoundIdx].mode;
   if (mode === "buzzer") { buzzQueue = []; activeTeamId = null; document.getElementById("activeBanner").classList.add("hidden"); questionOpen = true; Object.keys(teams).forEach(pushQuestionToPlayer); }
   else if (teamOrder.length) { passIndex = curQIdx % teamOrder.length; const t = teams[teamOrder[passIndex]]; showActiveTeamBanner(`🎯 Turn: ${t.name}`, t.id); questionOpen = true; Object.keys(teams).forEach(pushQuestionToPlayer); }
 }
-function triggerPass() {
+function triggerPass(fromWrongOrPart) {
+  if (!fromWrongOrPart && activeTeamId) {
+    qOutcomes.push({ teamId: activeTeamId, result: "skipped", isPass: passPassedCount > 0 });
+  }
   AudioFX.pass(); passPassedCount++; decided = {};
   if (passPassedCount >= teamOrder.length) {
     activeTeamId = null; pauseTimerOnly(); document.getElementById("activeBannerText").textContent = "All teams tried!";
@@ -1327,20 +1646,73 @@ function stopTimer() { if (timerInt) { clearInterval(timerInt); timerInt = null;
 function revealAnswer() {
   const r = GAME_DATA.rounds[curRoundIdx], q = curQList[curQIdx]; if (!q || scored) return;
   document.getElementById("turnResultOverlay").classList.add("hidden"); blanksTurnPopupOpen = false;
-  stopTimer(); stopActiveMedia(); questionOpen = false; qRevealedOnTV = true; scored = true;
+  stopTimer(); if (r.mode !== "buzzer") stopActiveMedia(); questionOpen = false; qRevealedOnTV = true; scored = true;
   const rows = [], L = ["A","B","C","D"];
-  if (r.mode === "rapid") { if (activeTeamId) rows.push([activeTeamId, rapidCount * r.points, `named ${rapidCount}`]); }
-  else if (r.mode === "match" || r.mode === "all") {
-    Object.entries(submissions).forEach(([key, sub]) => {
-      const t = teams[key]; if (!t) return;
-      if (r.mode === "match") { if (!matchState || !Array.isArray(sub.value)) return; const hits = matchState.answerMap.filter((a, i) => sub.value[i] === a).length; rows.push([t.id, hits * r.points, `${hits}/${matchState.lefts.length} matched`]); }
-      else { const ok = sub.value === q.correctIndex; rows.push([t.id, ok ? r.points : -r.minus, `picked ${L[sub.value]}`]); }
+  if (r.mode === "rapid") {
+    const tid = activeTeamId || curDirectTeamId;
+    if (tid) {
+      rows.push([tid, rapidCount * r.points, `named ${rapidCount}`]);
+      const st = ensureTeamStats(getTeamById(tid));
+      st.attended++;
+      if (rapidCount > 0) st.right += rapidCount; else st.skipped++;
+    }
+  } else if (r.mode === "match" || r.mode === "all") {
+    Object.entries(teams).forEach(([key, t]) => {
+      const st = ensureTeamStats(t);
+      st.attended++;
+      const sub = submissions[key];
+      if (!sub) { st.skipped++; return; }
+      if (r.mode === "match") {
+        if (!matchState || !Array.isArray(sub.value)) { st.skipped++; return; }
+        const hits = matchState.answerMap.filter((a, i) => sub.value[i] === a).length;
+        rows.push([t.id, hits * r.points, `${hits}/${matchState.lefts.length} matched`]);
+        if (hits > 0) st.right++; else st.wrong++;
+      } else {
+        const ok = sub.value === q.correctIndex;
+        rows.push([t.id, ok ? r.points : -r.minus, `picked ${L[sub.value]}`]);
+        if (ok) st.right++; else st.wrong++;
+      }
     });
-  } else Object.entries(marks).forEach(([id, d]) => rows.push([id, d, ""]));
+  } else if (r.mode === "blanks") {
+    // Blanks per-turn points & right/wrong/skipped already recorded in scoreBlanksTurn()
+    if (curDirectTeamId) {
+      const dt = getTeamById(curDirectTeamId);
+      if (dt) ensureTeamStats(dt).attended++;
+    }
+  } else {
+    // pass, double, anthakshari, memory, buzzer
+    Object.entries(marks).forEach(([id, d]) => rows.push([id, d, ""]));
+    if (r.mode === "buzzer") {
+      Object.values(teams).forEach(t => {
+        const st = ensureTeamStats(t);
+        st.attended++;
+        const myOuts = qOutcomes.filter(o => o.teamId === t.id);
+        if (!myOuts.length) st.skipped++;
+        else myOuts.forEach(o => { if (o.result === "right") st.right++; else if (o.result === "wrong") st.wrong++; else st.skipped++; });
+      });
+    } else {
+      if (curDirectTeamId) {
+        const dt = getTeamById(curDirectTeamId);
+        if (dt) {
+          ensureTeamStats(dt).attended++;
+          if (!qOutcomes.some(o => o.teamId === curDirectTeamId)) ensureTeamStats(dt).skipped++;
+        }
+      }
+      qOutcomes.forEach(o => {
+        const t = getTeamById(o.teamId); if (!t) return;
+        const st = ensureTeamStats(t);
+        if (o.result === "right") { st.right++; if (o.isPass) st.passRight++; }
+        else if (o.result === "wrong") st.wrong++;
+        else st.skipped++;
+      });
+    }
+  }
+
   let html = "";
   rows.forEach(([id, delta, noteText]) => {
     const t = getTeamById(id); if (!t) return;
     t.score += delta;
+    addRoundPts(t, r.name, delta);
     if (t.conn?.open) t.conn.send({ type: "gradeResult", correct: delta > 0, delta, score: t.score });
     html += `<div class="sub-row score-pop"><span><b>${t.name}</b> ${noteText}</span><span style="color:${delta > 0 ? '#6ee7b7' : '#fca5a5'};font-weight:900;font-size:1.4rem">${delta > 0 ? "+" : ""}${delta}</span></div>`;
   });
@@ -1369,7 +1741,7 @@ function playRevealClip() {
 
 function startChampionReveal() {
   const sorted = Object.values(teams).sort((a,b) => b.score - a.score);
-  ["revealOverlay","breakOverlay"].forEach(id => document.getElementById(id).classList.add("hidden"));
+  ["revealOverlay","turnResultOverlay","statsOverlay","breakOverlay"].forEach(id => document.getElementById(id).classList.add("hidden"));
   document.getElementById("champOverlay").classList.remove("hidden");
   ["pod1","pod2","pod3"].forEach(id => document.getElementById(id).classList.remove("show"));
   document.getElementById("champTitle").textContent = "🥁 Drumroll... 3"; AudioFX.countdownBeep(3);
@@ -1409,7 +1781,7 @@ function renderLeaderboard() {
     </div>`).join("");
 }
 function clearTab(id) { const t = getTeamById(id); if (t) { t.tabAlert = false; syncHostRemotes(); } }
-function manualAdj(id, d) { const t = getTeamById(id); if (t) { t.score += d; renderLeaderboard(); if (t.conn?.open) t.conn.send({ type: "score", score: t.score }); saveHostState(); syncHostRemotes(); } }
+function manualAdj(id, d) { const t = getTeamById(id); if (t) { t.score += d; const r = GAME_DATA.rounds[curRoundIdx]; addRoundPts(t, r?.name || "Bonus", d); renderLeaderboard(); if (t.conn?.open) t.conn.send({ type: "score", score: t.score }); saveHostState(); syncHostRemotes(); } }
 
 function loadMediaFolder(files) {
   mediaNames = [];
@@ -1666,8 +2038,10 @@ function renderBuilder() {
   const esc = t => String(t).replace(/</g, "&lt;"), n = teamOrder.length;
   const modes = ["all","pass","double","blanks","buzzer","rapid","anthakshari","memory","match"];
   document.getElementById("builderList").innerHTML = GAME_DATA.rounds.map((r, i) => {
-    const c = r.questions.length, turns = ["pass","double","anthakshari","rapid","memory","blanks"].includes(r.mode);
-    const fairTxt = turns && n ? (c % n ? " ⚠️ uneven turns" : " ✅ fair") : "";
+    const c = r.questions.length, bal = buildBalancedQuestions(r);
+    const fairTxt = TURN_MODES.includes(r.mode) && n >= 2
+      ? (bal.notEnough ? ` ⚠️ only ${c} for ${n} teams` : ` ✅ plays ${bal.list.length}/${c} (${bal.list.length/n}/team)`)
+      : "";
     return `
       <div class="round-cfg-bar">
         <b style="color:var(--accent);margin-right:auto;">Round ${i+1}: ${esc(r.name)} (${c} Qs${fairTxt})</b>
@@ -1766,8 +2140,11 @@ function renderRemote(m) {
   const media = m.hasMedia ? b("⏯ Play / Pause", "toggleMedia", "btn-purple") + (m.canReplay ? b("⏪ Replay clue", "replayClue", "btn-blue") : "") : "";
   const rev = m.hasRevealMedia ? b("🎵 Play reveal", "playRevealMedia", "btn-purple") : "";
   let h = "";
-  if (intro) h = row(b("▶ Start first question", "next", "btn-primary"));
-  else if (over) h = row((m.curRoundIdx + 1 < m.rounds.length ? b("▶ Next round", "selectRound", "btn-primary", `,{idx:${m.curRoundIdx + 1}}`) : b("🏆 Crown Champion", "champion", "btn-primary")));
+  if (m.balanceInfo?.warnText) h += `<div style="background:rgba(239,68,68,.2);border:1px solid var(--red);color:#fca5a5;padding:9px 10px;border-radius:10px;font-size:.85rem;font-weight:700;margin-top:8px;">${m.balanceInfo.warnText}</div>`;
+  else if (m.balanceInfo?.infoText && intro) h += `<div style="background:rgba(16,185,129,.15);border:1px solid var(--green);color:#6ee7b7;padding:8px 10px;border-radius:10px;font-size:.85rem;font-weight:700;margin-top:8px;">${m.balanceInfo.infoText}</div>`;
+  if (m.balanceInfo?.notEnough) h += row(b("🚨 Switch Round to Buzzer", "switchToBuzzer", "btn-red"));
+  if (intro) h += row(b("▶ Start first question", "next", "btn-primary")) + row(b(m.autoBalance ? "⚖️ Even Turns: ON" : "⚖️ Even Turns: OFF", "toggleAutoBalance", "btn-ghost"));
+  else if (over) h = row((m.curRoundIdx + 1 < m.rounds.length ? b("▶ Next round", "selectRound", "btn-primary", `,{idx:${m.curRoundIdx + 1}}`) : b("🏆 Crown Champion", "champion", "btn-primary") + b("📊 Show Final Stats", "showStats", "btn-blue")));
   else if (m.scored) h = row(rev) + row(b("▶ Next question", "next", "btn-primary"));
   else if (!m.qRevealedOnTV) h = row(media) + row(b("👁 Show question & start timer", "showQuestion", "btn-green"));
   else {
@@ -1798,7 +2175,7 @@ function renderRemote(m) {
     }
     if (g) h += `<div style="margin-top:10px;font-weight:800;color:#93c5fd">Answering: ${m.activeTeam}</div>` + row(g);
     if (m.pendingTxt) h += `<div class="pending-tag">Noted: ${m.pendingTxt}</div>` + row(b("↺ Undo marking", "undoMarks"));
-    h += row(media) + row(b("⏸ Pause / Resume", "togglePause") + b("↺ Restart timer", "resetTimer")) + row(rev) + row(b("✅ Reveal & score", "reveal", "btn-green"));
+    h += (m.mode === "buzzer" ? "" : row(media) + row(b("⏸ Pause / Resume", "togglePause") + b("↺ Restart timer", "resetTimer") + (m.mode === "memory" ? b("⏭️ Next Video", "nextMemoryVideo", "btn-ghost") : ""))) + row(rev) + row(b("✅ Reveal & score", "reveal", "btn-green"));
   }
   $("hrActions").innerHTML = h;
   $("hrSubsList").innerHTML = m.submissions.map(s => `<div class="sub-row"><span><b>${s.teamName}:</b> ${s.display}</span></div>`).join("");
