@@ -221,6 +221,33 @@
     background: rgba(16,185,129,.22); border: 2px solid var(--green); color: #6ee7b7;
   }
   .btn-picked { outline: 3px solid #fff; transform: scale(0.97); }
+
+  /* CLEAN YOUTUBE WRAPPER (HIDES TITLE, CHANNEL, LOGO & MORE VIDEOS) */
+  .yt-clean-wrap {
+    position: relative; width: 100%; max-width: 640px; aspect-ratio: 16 / 9;
+    margin: 0 auto; overflow: hidden; border-radius: 12px; background: #000;
+    border: 1px solid #334155;
+  }
+  .yt-clean-wrap iframe {
+    position: absolute; left: 0; width: 100% !important;
+    top: -70px; height: calc(100% + 140px) !important;
+    border: none !important; pointer-events: none;
+  }
+  .media-box.fs-active .yt-clean-wrap {
+    max-width: none; width: 96vw; height: 92vh; aspect-ratio: auto;
+    border: none; border-radius: 0;
+  }
+  .media-box.fs-active .yt-clean-wrap iframe {
+    top: -110px; height: calc(100% + 220px) !important;
+    width: 100% !important; max-height: none !important;
+  }
+  .yt-paused-mask {
+    position: absolute; inset: 0; z-index: 2; background: #0b0f19;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.5rem; font-weight: 800; color: var(--muted);
+    transition: opacity .25s ease;
+  }
+  .yt-clean-wrap.is-playing .yt-paused-mask { opacity: 0; pointer-events: none; }
 </style>
 </head>
 <body>
@@ -580,14 +607,17 @@ function renderMediaInto(containerId, rawSpec, typeStr, muted, autoplay) {
   if (spec.ytId) {
     if (location.protocol === "file:") return fail("YouTube does not play from a double-clicked file. Open the GitHub Pages link instead.");
     if (containerId === "mediaBox" && /audio|music/i.test(typeStr)) box.classList.add("audio-only");
-    const div = document.createElement("div"); div.id = containerId + "_yt"; box.appendChild(div);
+    const wrap = document.createElement("div"); wrap.className = "yt-clean-wrap";
+    const div = document.createElement("div"); div.id = containerId + "_yt";
+    const mask = document.createElement("div"); mask.className = "yt-paused-mask"; mask.textContent = "🎬 Ready — Tap Play";
+    wrap.appendChild(div); wrap.appendChild(mask); box.appendChild(wrap);
     ytWant = autoplay;
     const create = () => {
       if (!div.isConnected) return;
       if (!(window.YT && YT.Player)) return setTimeout(create, 300);
       const me = ytPlayer = new YT.Player(div.id, {
         width: "640", height: "360", videoId: spec.ytId,
-        playerVars: { start: Math.floor(spec.start), rel: 0, playsinline: 1 },
+        playerVars: { start: Math.floor(spec.start), controls: 0, rel: 0, iv_load_policy: 3, disablekb: 1, fs: 0, playsinline: 1 },
         events: {
           onReady: () => { if (me !== ytPlayer) return; ytReady = true; muted ? me.mute() : me.unMute(); if (ytWant) playMedia(); },
           onError: e => fail([101,150].includes(e.data) ? "The YouTube owner blocked embedding. Use another link or a local file." : `YouTube error ${e.data}. Check the link.`),
@@ -595,9 +625,13 @@ function renderMediaInto(containerId, rawSpec, typeStr, muted, autoplay) {
             if (me !== ytPlayer) return;
             clearInterval(ytCheckInt);
             if (e.data === YT.PlayerState.PLAYING) {
+              wrap.classList.add("is-playing");
               AudioFX.stopSuspense(); setMediaFullscreen(true);
-              if (spec.end) ytCheckInt = setInterval(() => { if (me.getCurrentTime() >= spec.end) { clearInterval(ytCheckInt); me.pauseVideo(); setMediaFullscreen(false); } }, 250);
-            } else if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) setMediaFullscreen(false);
+              if (spec.end) ytCheckInt = setInterval(() => { if (me.getCurrentTime() >= spec.end) { clearInterval(ytCheckInt); me.pauseVideo(); wrap.classList.remove("is-playing"); setMediaFullscreen(false); } }, 250);
+            } else if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) {
+              wrap.classList.remove("is-playing");
+              setMediaFullscreen(false);
+            }
           }
         }
       });
