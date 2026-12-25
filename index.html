@@ -4,55 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Malayalam Trivia Arena</title>
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
-<script>
-/* Connection layer: every message goes through a free public MQTT server over secure WebSocket,
-   so no direct device-to-device link is needed. Keeps the small "Peer" interface the game uses. */
-const BROKER = "wss://broker.emqx.io:8084/mqtt", ROOT = "mtarena-nsk/v1/";
-const rnd = () => Math.random().toString(36).slice(2, 10);
-class Emitter { constructor() { this.h = {}; } on(e, f) { (this.h[e] ||= []).push(f); } emit(e, a) { (this.h[e] || []).forEach(f => f(a)); } }
-class Conn extends Emitter {
-  constructor(peer, k, to) { super(); Object.assign(this, { peer, k, to, open: false, seen: Date.now() }); peer.conns[k] = this; }
-  post(t, d) { this.peer.post(this.to, { k: this.k, t, d }); }
-  send(d) { if (this.open) this.post("data", d); }
-  close(silent) { if (!this.peer.conns[this.k]) return; delete this.peer.conns[this.k]; if (!silent) this.post("bye"); this.open = false; this.emit("close"); }
-}
-class Peer extends Emitter {
-  constructor(id) {
-    super(); this.isHost = typeof id === "string"; this.id = this.isHost ? id : "c" + rnd(); this.conns = {}; this.destroyed = this.disconnected = false;
-    let first = true;
-    this.client = mqtt.connect(BROKER, { clientId: this.id + "-" + rnd(), reconnectPeriod: 2000, connectTimeout: 8000, keepalive: 20 });
-    this.client.on("connect", () => this.client.subscribe(ROOT + this.id, err => {
-      if (err || this.destroyed) return; this.open = true; if (first || this.isHost) this.emit("open", this.id); first = false;
-    }));
-    this.client.on("error", () => this.emit("error", { type: "network" }));
-    this.client.on("offline", () => this.emit("error", { type: "network" }));
-    this.client.on("message", (topic, raw) => { let m; try { m = JSON.parse(raw.toString()); } catch { return; } this.receive(m); });
-    this.beat = setInterval(() => Object.values(this.conns).forEach(c => {
-      if (c.open && Date.now() - c.seen > 15000) return c.close();
-      if (!this.isHost && c.open) c.post("ping");
-    }), 3000);
-  }
-  post(to, m) { if (!this.destroyed) this.client.publish(ROOT + to, JSON.stringify({ ...m, from: this.id })); }
-  receive(m) {
-    let c = this.conns[m.k];
-    if (m.t === "hello" && this.isHost) { if (!c) { c = new Conn(this, m.k, m.from); c.open = true; this.emit("connection", c); } return c.post("ack"); }
-    if (!c) { if (this.isHost && m.t !== "bye") this.post(m.from, { k: m.k, t: "bye" }); return; }
-    c.seen = Date.now();
-    if (m.t === "ack" && !c.open) { c.open = true; c.emit("open"); }
-    else if (m.t === "data") c.emit("data", m.d);
-    else if (m.t === "ping") c.post("pong");
-    else if (m.t === "bye") c.close(true);
-  }
-  connect(to) {
-    const c = new Conn(this, rnd(), to); c.post("hello");
-    setTimeout(() => { if (!c.open && this.conns[c.k]) { delete this.conns[c.k]; this.emit("error", { type: "peer-unavailable" }); } }, 6000);
-    return c;
-  }
-  reconnect() {}
-  destroy() { Object.values(this.conns).forEach(c => c.close()); this.destroyed = true; clearInterval(this.beat); this.client.end(); }
-}
-</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://www.youtube.com/iframe_api"></script>
@@ -213,19 +165,17 @@ class Peer extends Emitter {
   .hr-section { background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 12px; margin-top: 10px; }
   .cheat-badge { background: var(--red); color: #fff; font-size: 0.7rem; padding: 2px 6px; border-radius: 6px; margin-left: 5px; font-weight: 800; cursor: pointer; }
   .pending-tag { display: inline-block; background: var(--purple); color: #fff; font-size: .78rem; padding: 4px 9px; border-radius: 6px; margin-top: 6px; font-weight: 700; }
-  .fair-ok { color: #6ee7b7; font-size: .82rem; font-weight: 700; }
-  .fair-warn { color: #fca5a5; font-size: .82rem; font-weight: 700; }
 
   /* BUILDER MODAL */
   .modal { background: var(--card); width: 100%; max-width: 980px; max-height: 90vh; overflow: auto; padding: 20px; border-radius: 14px; border: 1px solid #334155; }
-  .builder-grid { display: grid; grid-template-columns: 230px 1fr; gap: 14px; margin-top: 12px; }
-  .round-tab { background: #0f172a; padding: 9px; border-radius: 8px; margin-bottom: 7px; cursor: pointer; border: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; }
-  .round-tab.active { border-color: var(--accent); background: #1e293b; }
   .q-card { background: #0f172a; padding: 10px; border-radius: 8px; margin-bottom: 7px; border: 1px solid #1e293b; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .86rem; }
-  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
-  .form-row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
+  .round-cfg-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--card2); padding: 10px 12px; border-radius: 10px; margin: 14px 0 8px; border: 1px solid #334155; }
+  .round-cfg-bar label { font-size: 0.78rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .round-cfg-bar input[type="number"] { width: 62px; padding: 5px 6px; font-size: 0.85rem; }
+  .round-cfg-bar select { width: auto; padding: 5px 8px; font-size: 0.85rem; }
+  .scene-tag { background: #1e3a5f; color: #93c5fd; font-size: .72rem; padding: 2px 7px; border-radius: 6px; font-weight: 700; margin-right: 6px; }
   label.lbl { font-size: 0.76rem; color: var(--muted); display: block; margin-bottom: 3px; }
-  @media (max-width: 860px) { .builder-grid, .opts-grid, .two-part-grid, .match-grid, .form-row, .form-row-4 { grid-template-columns: 1fr; } }
+  @media (max-width: 860px) { .opts-grid, .two-part-grid, .match-grid { grid-template-columns: 1fr; } }
   .media-box.audio-only { position: relative; }
   .media-box.audio-only::after { content: "🎵 Listen carefully"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0b0f19; font-size: 2.6rem; font-weight: 900; animation: pulse 1.2s infinite; }
   .opt-card, .match-item, .part-card { animation: rise .45s ease backwards; }
@@ -241,6 +191,25 @@ class Peer extends Emitter {
   .score-pop:nth-child(2) { animation-delay: .25s; }
   .score-pop:nth-child(3) { animation-delay: .5s; }
   .score-pop:nth-child(n+4) { animation-delay: .75s; }
+
+  /* LAPTOP HOST CONTROL DOCK (Hidden in Pure TV Mode) */
+  #laptopDock {
+    background: var(--card); border: 1px solid #334155; border-radius: 14px;
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .dock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+  .dock-row select { width: auto; min-width: 190px; padding: 7px 10px; font-weight: 700; font-size: .88rem; }
+  .dock-row button { padding: 8px 11px; font-size: .85rem; }
+  .dock-ans {
+    background: rgba(16,185,129,.18); border: 1px solid var(--green); color: #6ee7b7;
+    padding: 6px 12px; border-radius: 8px; font-weight: 800; font-size: .92rem;
+  }
+  .fs-close-btn {
+    display: none; position: fixed; top: 14px; right: 16px; z-index: 160;
+    background: rgba(15,23,42,.85); color: #fff; border: 1px solid #475569;
+    padding: 8px 14px; border-radius: 10px; font-weight: 800; font-size: .85rem;
+  }
+  .media-box.fs-active .fs-close-btn { display: inline-block; }
 </style>
 </head>
 <body>
@@ -275,9 +244,11 @@ class Peer extends Emitter {
           📁 Load Media Files
           <input type="file" id="mediaFolderInput" multiple class="hidden" onchange="loadMediaFolder(this.files)">
         </label>
+        <button id="mediaListBtn" class="btn-ghost hidden" onclick="openMediaList()">📋 Media (0)</button>
         <button class="btn-ghost" onclick="openBuilder()">⚙️ Quiz & Excel Bank</button>
         <button class="btn-ghost" onclick="unlockTVAudio()">🔊 Test Sound</button>
         <button id="muteBtn" class="btn-ghost" onclick="toggleMute()">🔊 ON</button>
+        <button id="dockToggleBtn" class="btn-ghost" onclick="toggleLaptopDock()">🎛️ Controls</button>
         <button class="btn-primary" onclick="togglePureTV(true)">📺 Enter Pure TV Mode</button>
         <button class="btn-red" style="font-size:.8rem;" onclick="resetGameConfirm()">🔄 Reset</button>
       </div>
@@ -308,6 +279,29 @@ class Peer extends Emitter {
         <div id="rapidBox" class="hidden"><div id="rapidCountNum" class="rapid-counter">0</div><div style="text-align:center;color:var(--muted);font-weight:700;">MOVIES NAMED</div></div>
         <div id="matchBox" class="match-grid hidden"></div>
         <div id="optsGrid" class="opts-grid hidden"></div>
+      </div>
+    </div>
+
+    <!-- LAPTOP HOST CONTROL DOCK (Auto-hidden in Pure TV Mode) -->
+    <div id="laptopDock" class="setup-only">
+      <div class="dock-row">
+        <span style="font-weight:800;color:var(--accent);font-size:.85rem;">🎛️ LAPTOP CONTROLS</span>
+        <select id="ldRoundSelect" onchange="execHostCmd('selectRound', { idx: this.value }); this.blur()"></select>
+        <span id="ldMeta" style="font-size:.82rem;color:var(--muted);font-weight:700;">Intro</span>
+        <button class="btn-ghost" style="margin-left:auto;" onclick="togglePeekAnswer()" id="ldPeekBtn">👁️ Peek Answer</button>
+        <span id="ldSecretAns" class="dock-ans hidden">🔑 --</span>
+      </div>
+      <div id="ldActions" class="dock-row"></div>
+      <div class="dock-row" style="border-top:1px solid #1e293b;padding-top:7px;">
+        <button class="btn-ghost" onclick="execHostCmd('prev')">◀ Prev</button>
+        <button class="btn-primary" onclick="execHostCmd('next')">▶ Next Q</button>
+        <button class="btn-ghost" onclick="execHostCmd('togglePause')">⏸ Pause / ▶</button>
+        <button class="btn-ghost" onclick="execHostCmd('resetTimer')">↺ Reset Timer</button>
+        <button class="btn-ghost" onclick="execHostCmd('toggleBreak')">☕ Break</button>
+        <button class="btn-ghost" onclick="execHostCmd('toggleSidebar')">◫ Sidebar</button>
+        <button class="btn-ghost" onclick="execHostCmd('toggleQR')">📱 QR</button>
+        <button class="btn-primary" onclick="execHostCmd('champion')">🏆 Champion</button>
+        <span style="font-size:.75rem;color:var(--muted);margin-left:auto;">Keys: ←/→ Nav • Esc Exit FS</span>
       </div>
     </div>
   </div>
@@ -419,13 +413,13 @@ class Peer extends Emitter {
   </details>
 </div>
 
-<!-- QUIZ BUILDER + EXCEL BANK MODAL -->
+<!-- QUIZ BUILDER + MULTI-TAB EXCEL MODAL -->
 <div id="builderModal" class="overlay-bg hidden">
   <div class="modal">
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-      <h3 style="margin:0;color:var(--accent);">⚙️ Questions from Excel</h3>
+      <h3 style="margin:0;color:var(--accent);">⚙️ Rounds & Multi-Tab Excel</h3>
       <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button class="btn-green" onclick="downloadExcelTemplate()">📥 Excel Template</button>
+        <button class="btn-green" onclick="downloadExcelTemplate()">📥 Multi-Tab Template</button>
         <label class="btn-blue" style="padding:9px 12px;border-radius:10px;cursor:pointer;font-weight:700;font-size:.88rem;">
           ⬆️ Import Excel
           <input type="file" accept=".xlsx" class="hidden" onchange="importExcel(this.files[0]); this.value=''">
@@ -435,18 +429,43 @@ class Peer extends Emitter {
       </div>
     </div>
 
-    <p style="color:var(--muted)">Import your Excel file. The <b>Category</b> column is the round name, in the order it first appears.</p>
+    <p style="color:var(--muted);margin-top:0;font-size:.9rem;">
+      Supports <b>1 Tab = 1 Round</b> (recommended) and legacy single-sheet Excel files. Tweak any round's mode, points, or timer inline below.
+    </p>
     <div id="builderList" style="max-height:60vh;overflow:auto;text-align:left;"></div>
   </div>
 </div>
 
+<!-- LOADED MEDIA FILENAMES MODAL (1-CLICK COPY) -->
+<div id="mediaListModal" class="overlay-bg hidden">
+  <div class="modal" style="max-width:540px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <h3 style="margin:0;color:var(--accent);">📋 Loaded Media Filenames</h3>
+      <button class="btn-primary" onclick="document.getElementById('mediaListModal').classList.add('hidden')">✓ Close</button>
+    </div>
+    <p style="color:var(--muted);font-size:.85rem;margin-top:0;">Click Copy to paste exact filenames into your Excel sheet without typos.</p>
+    <div id="mediaListBody" style="max-height:55vh;overflow:auto;"></div>
+  </div>
+</div>
+
 <script>
-const PEER_CFG = { config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] } };
+/* ===================== 5G-READY PEER CONFIG (STUN + TURN) ===================== */
+const PEER_CFG = {
+  config: {
+    iceServers: [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+      { urls: "turn:openrelay.metered.ca:80", username: "openrelayproject", credential: "openrelayproject" },
+      { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" },
+      { urls: "turn:openrelay.metered.ca:443?transport=tcp", username: "openrelayproject", credential: "openrelayproject" }
+    ]
+  }
+};
 
 const HOST_PIN = "1234";
 let QUESTION_BANK = [
   { id: "q1", type: "Plain", category: "Anthakshari", q: "Start with 'ക' (Ka) — Sing a Malayalam song!", options: [], correctIndex: 0, answer: "Any valid song starting with Ka", mediaFile: "", revealMedia: "" },
-  { id: "q2", type: "Plain", category: "Movie MCQ", q: "Which Malayalam film was India's official entry to the Oscars in 2024?", options: ["Aadujeevitham", "2018: Everyone is a Hero", "Bramayugam", "Manjummel Boys"], correctIndex: 1, answer: "2018: Everyone is a Hero", mediaFile: "", revealMedia: "" },
+  { id: "q2", type: "Plain", category: "Movie MCQ", q: "ഏറ്റവും കൂടുതൽ ദിവസം തിയേറ്ററിൽ പ്രദർശിപ്പിച്ച മലയാള സിനിമ ഏതാണ്?", options: ["മണിച്ചിത്രത്താഴ്", "Godfather", "ചിത്രം", "ഒരു വടക്കൻ വീരഗാഥ"], correctIndex: 1, answer: "Godfather", mediaFile: "", revealMedia: "" },
   { id: "q3", type: "MutedVideo", category: "Song & Film", q: "Guess the Song | Guess the Film", options: [], correctIndex: 0, answer: "Malare | Premam", mediaFile: "premam.mp4#0:30-0:45", revealMedia: "premam.mp4#0:30-0:55" },
   { id: "q4", type: "Plain", category: "Rapid Count", q: "Name as many Mohanlal movies as you can in 60s!", options: [], correctIndex: 0, answer: "Mohanlal Filmography", mediaFile: "", revealMedia: "" },
   { id: "q5", type: "Plain", category: "Match", q: "Match the Malayalam Movie to its Director", options: ["Drishyam = Jeethu Joseph", "Premam = Alphonse Puthren", "Manichitrathazhu = Fazil", "Spadikam = Bhadran"], correctIndex: 0, answer: "1-Jeethu, 2-Alphonse, 3-Fazil, 4-Bhadran", mediaFile: "", revealMedia: "" }
@@ -454,11 +473,11 @@ let QUESTION_BANK = [
 
 let GAME_DATA = {
   rounds: [
-    { name: "Anthakshari", mode: "anthakshari", points: 10, minus: 0, passPoints: 0, timer: 30, questions: [QUESTION_BANK[0]] },
-    { name: "Film Quiz MCQ", mode: "all", points: 10, minus: 5, passPoints: 0, timer: 30, questions: [QUESTION_BANK[1]] },
-    { name: "Guess Song & Film", mode: "double", points: 5, minus: 2, passPoints: 5, timer: 30, questions: [QUESTION_BANK[2]] },
-    { name: "Actor Film Naming", mode: "rapid", points: 2, minus: 0, passPoints: 0, timer: 60, questions: [QUESTION_BANK[3]] },
-    { name: "Match the Following", mode: "match", points: 5, minus: 0, passPoints: 0, timer: 30, questions: [QUESTION_BANK[4]] }
+    { name: "1. Anthakshari", mode: "anthakshari", points: 10, minus: 0, passPoints: 0, timer: 30, questions: [QUESTION_BANK[0]] },
+    { name: "2. Movie MCQ", mode: "all", points: 10, minus: 5, passPoints: 0, timer: 30, questions: [QUESTION_BANK[1]] },
+    { name: "3. Song & Film", mode: "double", points: 5, minus: 2, passPoints: 5, timer: 30, questions: [QUESTION_BANK[2]] },
+    { name: "4. Actor Rapid Count", mode: "rapid", points: 2, minus: 0, passPoints: 0, timer: 60, questions: [QUESTION_BANK[3]] },
+    { name: "5. Match Following", mode: "match", points: 5, minus: 0, passPoints: 0, timer: 30, questions: [QUESTION_BANK[4]] }
   ]
 };
 
@@ -527,7 +546,7 @@ function renderMediaInto(containerId, rawSpec, typeStr, muted, autoplay) {
   stopActiveMedia();
   activeMediaBoxId = containerId;
   const box = document.getElementById(containerId);
-  box.innerHTML = ""; box.classList.remove("fs-active", "audio-only");
+  box.innerHTML = `<button class="fs-close-btn" onclick="toggleTVMedia()">✕ Exit Fullscreen (Esc)</button>`; box.classList.remove("fs-active", "audio-only");
   const spec = parseMediaSpec(rawSpec);
   if (!spec) { box.classList.add("hidden"); return; }
   curMediaSpec = spec; curMediaMuted = muted;
@@ -610,13 +629,13 @@ function replayClueMedia() {
 }
 
 /* ===================== STATE ===================== */
-const HOST_KEY = "mta_host_v7";
+const HOST_KEY = "mta_host_v8";
 let peer = null, role = null, roomCode = "", qrVisible = true, sidebarHidden = false, onBreak = false;
-let teams = {}, teamOrder = [], hostRemoteConns = [], mediaMap = {};
+let teams = {}, teamOrder = [], hostRemoteConns = [], mediaMap = {}, mediaNames = [];
 let curRoundIdx = 0, curQIdx = -1, curQList = [];
 let timerInt = null, timeLeft = 0, timerPaused = false, questionOpen = false, qRevealedOnTV = false;
 let submissions = {}, buzzQueue = [], passIndex = 0, passPassedCount = 0, activeTeamId = null;
-let pendingGrade = null, lastMemoryFile = "", twoPartState = null, rapidCount = 0, matchState = null;
+let pendingGrade = null, lastMemorySceneKey = "", twoPartState = null, rapidCount = 0, matchState = null;
 
 function saveHostState() {
   if (role !== "host") return;
@@ -684,41 +703,117 @@ function startHostPeer(code) {
 
 function getTeamById(id) { return Object.values(teams).find(t => t.id === id); }
 
+
+let peekAns = false;
+function toggleLaptopDock() {
+  const d = document.getElementById("laptopDock");
+  if (d) d.classList.toggle("hidden");
+}
+function togglePeekAnswer() {
+  peekAns = !peekAns;
+  document.getElementById("ldSecretAns")?.classList.toggle("hidden", !peekAns);
+  const btn = document.getElementById("ldPeekBtn");
+  if (btn) btn.textContent = peekAns ? "🙈 Hide Answer" : "👁️ Peek Answer";
+}
+
+function execHostCmd(cmd, payload) {
+  const p = payload || {}, r = GAME_DATA.rounds[curRoundIdx];
+  if (cmd === "selectRound") selectRound(p.idx);
+  else if (cmd === "prev") prevQuestion();
+  else if (cmd === "next") nextQuestion();
+  else if (cmd === "showQuestion") showQuestionAndStartTimer();
+  else if (cmd === "togglePause") togglePauseTimer();
+  else if (cmd === "resetTimer") startTimer();
+  else if (cmd === "toggleMedia") toggleTVMedia();
+  else if (cmd === "replayClue") { if (r.mode !== "memory" || !qRevealedOnTV) replayClueMedia(); }
+  else if (cmd === "playRevealMedia") playRevealClip();
+  else if (cmd === "reveal") revealAnswer();
+  else if (cmd === "pass") { if (!done && !scored) triggerPass(); }
+  else if (cmd === "toggleQR") { qrVisible = !qrVisible; document.getElementById("qrCard").classList.toggle("hidden", !qrVisible); }
+  else if (cmd === "toggleSidebar") { sidebarHidden = !sidebarHidden; document.getElementById("hostView").classList.toggle("hide-sidebar", sidebarHidden); }
+  else if (cmd === "toggleBreak") { onBreak = !onBreak; document.getElementById("breakOverlay").classList.toggle("hidden", !onBreak); if (onBreak) { pauseTimerOnly(); AudioFX.chime(); } }
+  else if (cmd === "champion") startChampionReveal();
+  else if (cmd === "manualAdj") manualAdj(p.teamId, p.delta);
+  else if (cmd === "clearTab") clearTab(p.teamId);
+  else if (cmd === "rapidAdj" && !scored) {
+    rapidCount = Math.max(0, rapidCount + p.delta);
+    document.getElementById("rapidCountNum").textContent = rapidCount;
+    if (p.delta > 0) AudioFX.correct();
+  }
+  else if (cmd === "queueCorrect") markRight();
+  else if (cmd === "queueWrong") markWrong();
+  else if (cmd === "gradePart") markPart(p.part, p.res);
+  else if (cmd === "undoMarks") undoMarks();
+  syncHostRemotes();
+}
+
+function renderLaptopDock(m) {
+  const sel = document.getElementById("ldRoundSelect");
+  if (!sel) return;
+  if (document.activeElement !== sel) {
+    sel.innerHTML = m.rounds.map(r => `<option value="${r.idx}" ${r.idx === m.curRoundIdx ? "selected" : ""}>${r.name}</option>`).join("");
+  }
+  const intro = m.qNum === 0, over = m.qNum > m.totalQ, live = !intro && !over;
+  document.getElementById("ldMeta").textContent = live ? `Q ${m.qNum} / ${m.totalQ} (${m.mode.toUpperCase()})` : over ? "Round Complete" : "Round Intro";
+  const ansEl = document.getElementById("ldSecretAns");
+  ansEl.textContent = "🔑 " + (live ? m.answer : "--");
+  ansEl.classList.toggle("hidden", !peekAns || !live);
+
+  const b = (label, cmd, cls = "btn-ghost", payload = "") =>
+    `<button class="${cls}" onclick="execHostCmd('${cmd}'${payload})">${label}</button>`;
+  const media = m.hasMedia ? b("⏯ Play / Pause (FS)", "toggleMedia", "btn-purple") + (m.canReplay ? b("⏪ Replay Clue", "replayClue", "btn-blue") : "") : "";
+  const rev = m.hasRevealMedia ? b("🎵 Play Reveal Clip", "playRevealMedia", "btn-purple") : "";
+
+  let h = "";
+  if (intro) h = b("▶ Start First Question", "next", "btn-primary");
+  else if (over) h = m.curRoundIdx + 1 < m.rounds.length
+    ? b("▶ Next Round", "selectRound", "btn-primary", `,{idx:${m.curRoundIdx + 1}}`)
+    : b("🏆 Crown Champion", "champion", "btn-primary");
+  else if (m.scored) h = rev + b("▶ Next Question", "next", "btn-primary");
+  else if (!m.qRevealedOnTV) h = media + b("👁️ Show Question & Start Timer", "showQuestion", "btn-green");
+  else {
+    if (m.activeTeam && !m.done) {
+      if (m.mode === "rapid") h += `<span style="font-weight:800;color:#93c5fd;">${m.activeTeam}:</span>` + b("➕ 1 Movie", "rapidAdj", "btn-green", ",{delta:1}") + b("➖ 1", "rapidAdj", "btn-red", ",{delta:-1}");
+      else if (m.twoPartState) {
+        h += `<span style="font-weight:800;color:#93c5fd;">${m.activeTeam}:</span>`;
+        m.twoPartState.forEach((x, i) => {
+          if (!x.solvedBy && !m.decided[i]) {
+            h += b(`✓ P${i+1}`, "gradePart", "btn-green", `,{part:${i},res:'right'}`)
+              + b(`✗ P${i+1}`, "gradePart", "btn-red", `,{part:${i},res:'wrong'}`)
+              + b(`↪ P${i+1}`, "gradePart", "btn-ghost", `,{part:${i},res:'pass'}`);
+          }
+        });
+      }
+      else if (!["all","match"].includes(m.mode)) {
+        h += `<span style="font-weight:800;color:#93c5fd;">${m.activeTeam}:</span>` + b("✓ Right", "queueCorrect", "btn-green") + b("✗ Wrong", "queueWrong", "btn-red") + (m.canPass ? b("↪ Pass", "pass") : "");
+      }
+    }
+    if (m.pendingTxt) h += `<span class="pending-tag" style="margin:0;">Noted: ${m.pendingTxt}</span>` + b("↺ Undo", "undoMarks");
+    h += media + rev + b("✅ Reveal & Score", "reveal", "btn-green");
+  }
+  document.getElementById("ldActions").innerHTML = h;
+}
+
+document.addEventListener("keydown", e => {
+  if (role !== "host") return;
+  if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+  if (!document.getElementById("builderModal").classList.contains("hidden")) return;
+  if (e.key === "Escape") {
+    if (document.getElementById(activeMediaBoxId)?.classList.contains("fs-active")) toggleTVMedia();
+    else if (onBreak) execHostCmd("toggleBreak");
+  } else if (e.key === "ArrowRight") {
+    execHostCmd("next");
+  } else if (e.key === "ArrowLeft") {
+    execHostCmd("prev");
+  }
+});
+
 function handleHostMessage(conn, msg) {
   if (msg.type === "hostRemoteJoin") {
     if (msg.pin !== HOST_PIN) return conn.send({ type: "pinError" });
     hostRemoteConns.push(conn); conn.send({ type: "hostRemoteOk" }); syncHostRemotes(); return;
   }
-  if (msg.type === "hostCmd") {
-    const p = msg.payload || {}, r = GAME_DATA.rounds[curRoundIdx];
-    if (msg.cmd === "selectRound") selectRound(p.idx);
-    else if (msg.cmd === "prev") prevQuestion();
-    else if (msg.cmd === "next") nextQuestion();
-    else if (msg.cmd === "showQuestion") showQuestionAndStartTimer();
-    else if (msg.cmd === "togglePause") togglePauseTimer();
-    else if (msg.cmd === "resetTimer") startTimer();
-    else if (msg.cmd === "toggleMedia") toggleTVMedia();
-    else if (msg.cmd === "replayClue") { if (r.mode !== "memory" || !qRevealedOnTV) replayClueMedia(); }
-    else if (msg.cmd === "playRevealMedia") playRevealClip();
-    else if (msg.cmd === "reveal") revealAnswer();
-    else if (msg.cmd === "pass") { if (!done && !scored) triggerPass(); }
-    else if (msg.cmd === "toggleQR") { qrVisible = !qrVisible; document.getElementById("qrCard").classList.toggle("hidden", !qrVisible); }
-    else if (msg.cmd === "toggleSidebar") { sidebarHidden = !sidebarHidden; document.getElementById("hostView").classList.toggle("hide-sidebar", sidebarHidden); }
-    else if (msg.cmd === "toggleBreak") { onBreak = !onBreak; document.getElementById("breakOverlay").classList.toggle("hidden", !onBreak); if (onBreak) { pauseTimerOnly(); AudioFX.chime(); } }
-    else if (msg.cmd === "champion") startChampionReveal();
-    else if (msg.cmd === "manualAdj") manualAdj(p.teamId, p.delta);
-    else if (msg.cmd === "clearTab") clearTab(p.teamId);
-    else if (msg.cmd === "rapidAdj" && !scored) {
-      rapidCount = Math.max(0, rapidCount + p.delta);
-      document.getElementById("rapidCountNum").textContent = rapidCount;
-      if (p.delta > 0) AudioFX.correct();
-    }
-    else if (msg.cmd === "queueCorrect") markRight();
-    else if (msg.cmd === "queueWrong") markWrong();
-    else if (msg.cmd === "gradePart") markPart(p.part, p.res);
-    else if (msg.cmd === "undoMarks") undoMarks();
-    syncHostRemotes(); return;
-  }
+  if (msg.type === "hostCmd") { execHostCmd(msg.cmd, msg.payload || {}); return; }
   if (msg.type === "join") {
     const raw = (msg.team || "").trim().slice(0, 20); if (!raw) return;
     const key = raw.toLowerCase();
@@ -780,19 +875,26 @@ function syncHostRemotes() {
     activeTeam: actName, canPass: (r?.mode === "pass" || r?.mode === "memory") && !!actName,
     twoPartState, pendingTxt, submissions: subArr, teams: teamArr
   };
+  renderLaptopDock(payload);
   hostRemoteConns.forEach(c => { if (c.open) c.send(payload); });
+}
+
+function updateSplashRules() {
+  const r = GAME_DATA.rounds[curRoundIdx]; if (!r) return;
+  document.getElementById("splashRules").textContent = `${r.mode.toUpperCase()} • +${r.points} / -${r.minus}${r.passPoints ? ' • Pass +'+r.passPoints : ''} • ${r.timer}s`;
+  document.getElementById("roundModePill").textContent = r.mode.toUpperCase();
 }
 
 function selectRound(idx, skipSave) {
   stopTimer(); stopActiveMedia(); curRoundIdx = parseInt(idx, 10);
   const r = GAME_DATA.rounds[curRoundIdx];
   resetMarks(); curQList = [...r.questions]; curQIdx = -1; questionOpen = false; qRevealedOnTV = false;
-  activeTeamId = null; pendingGrade = null; twoPartState = null; matchState = null; lastMemoryFile = "";
+  activeTeamId = null; pendingGrade = null; twoPartState = null; matchState = null; lastMemorySceneKey = "";
   ["revealOverlay","champOverlay","breakOverlay"].forEach(id => document.getElementById(id).classList.add("hidden"));
 
   document.getElementById("splashNum").textContent = `ROUND ${curRoundIdx + 1}`;
   document.getElementById("splashTitle").textContent = r.name;
-  document.getElementById("splashRules").textContent = `${r.mode.toUpperCase()} • +${r.points} / -${r.minus}${r.passPoints ? ' • Pass +'+r.passPoints : ''} • ${r.timer}s`;
+  updateSplashRules();
   document.getElementById("roundSplash").classList.remove("hidden");
   document.getElementById("questionStage").classList.add("hidden");
   document.getElementById("submissionsBox").textContent = "Round intro...";
@@ -801,7 +903,7 @@ function selectRound(idx, skipSave) {
   syncHostRemotes();
 }
 
-function prevQuestion() { if (curQIdx > 0) { curQIdx -= 2; nextQuestion(); } }
+function prevQuestion() { if (curQIdx > 0) { lastMemorySceneKey = ""; curQIdx -= 2; nextQuestion(); } }
 
 function nextQuestion() {
   ["revealOverlay","champOverlay","breakOverlay"].forEach(id => document.getElementById(id).classList.add("hidden"));
@@ -839,9 +941,11 @@ function nextQuestion() {
   }
 
   const isMedia = Boolean(q.mediaFile);
-  const skipMemoryReplay = (r.mode === "memory" && q.mediaFile === lastMemoryFile);
+  // Memory round scene-group check: plays video once per distinct sceneGroup (or mediaFile)
+  const sceneKey = q.sceneGroup ? `sg_${q.sceneGroup}` : (q.mediaFile || "");
+  const skipMemoryReplay = (r.mode === "memory" && sceneKey && sceneKey === lastMemorySceneKey);
   if (isMedia && !skipMemoryReplay) {
-    if (r.mode === "memory") lastMemoryFile = q.mediaFile;
+    if (r.mode === "memory") lastMemorySceneKey = sceneKey;
     const muted = (q.type || "").toLowerCase() === "mutedvideo";
     renderMediaInto("mediaBox", q.mediaFile, q.type, muted, true);
     document.getElementById("mediaPrompt").classList.remove("hidden");
@@ -932,9 +1036,7 @@ function markRight() {
   const r = GAME_DATA.rounds[curRoundIdx];
   if (done || scored || !activeTeamId) return;
   const pts = passPassedCount > 0 && r.passPoints ? r.passPoints : r.points;
-  done = true;
-  addMark(activeTeamId, pts);
-  if (done) pauseTimerOnly();
+  done = true; addMark(activeTeamId, pts); pauseTimerOnly();
 }
 function markWrong() {
   const r = GAME_DATA.rounds[curRoundIdx];
@@ -1074,10 +1176,30 @@ function renderLeaderboard() {
 }
 function clearTab(id) { const t = getTeamById(id); if (t) { t.tabAlert = false; syncHostRemotes(); } }
 function manualAdj(id, d) { const t = getTeamById(id); if (t) { t.score += d; renderLeaderboard(); if (t.conn?.open) t.conn.send({ type: "score", score: t.score }); saveHostState(); syncHostRemotes(); } }
-function loadMediaFolder(files) { Array.from(files).forEach(f => mediaMap[f.name.toLowerCase()] = URL.createObjectURL(f)); alert(`Loaded ${files.length} local media files!`); }
 
-/* ===================== EXCEL IMPORT (FIXED HYPERLINK EXTRACTION) ===================== */
+function loadMediaFolder(files) {
+  mediaNames = [];
+  Array.from(files).forEach(f => { mediaMap[f.name.toLowerCase()] = URL.createObjectURL(f); mediaNames.push(f.name); });
+  mediaNames.sort();
+  const btn = document.getElementById("mediaListBtn");
+  btn.textContent = `📋 Media (${mediaNames.length})`;
+  btn.classList.toggle("hidden", mediaNames.length === 0);
+  alert(`Loaded ${files.length} local media files! Click "📋 Media (${files.length})" anytime to copy exact filenames.`);
+}
+function openMediaList() {
+  const body = document.getElementById("mediaListBody");
+  body.innerHTML = mediaNames.length ? mediaNames.map((n, i) => `
+    <div class="q-card"><span>${n.replace(/</g,"&lt;")}</span><button class="btn-ghost" style="padding:4px 10px;font-size:.8rem;" onclick="copyMediaName(${i}, this)">📋 Copy</button></div>`).join("") : "No media files loaded.";
+  document.getElementById("mediaListModal").classList.remove("hidden");
+}
+function copyMediaName(idx, btn) {
+  navigator.clipboard?.writeText(mediaNames[idx]);
+  btn.textContent = "✅ Copied"; setTimeout(() => btn.textContent = "📋 Copy", 1200);
+}
+
+/* ===================== MULTI-TAB & LEGACY EXCEL ENGINE ===================== */
 function extractCellUrlOrText(cell) {
+  if (!cell) return "";
   const val = cell.value;
   if (val && typeof val === "object") {
     if (val.hyperlink) {
@@ -1090,33 +1212,180 @@ function extractCellUrlOrText(cell) {
   }
   return (cell.text || "").trim();
 }
-
-async function buildExcelWorkbook(rows) {
-  const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet("QuestionBank");
-  ws.columns = [
-    { header: "Type", key: "type", width: 13 }, { header: "Category", key: "category", width: 14 },
-    { header: "Question", key: "q", width: 45 }, { header: "Option A", key: "a", width: 22 },
-    { header: "Option B", key: "b", width: 22 }, { header: "Option C", key: "c", width: 22 },
-    { header: "Option D", key: "d", width: 22 }, { header: "Correct Option", key: "corr", width: 15 },
-    { header: "Answer Text", key: "ans", width: 28 }, { header: "Media Filename", key: "media", width: 24 },
-    { header: "Reveal Media", key: "rev", width: 24 }
-  ];
-  ws.getRow(1).font = { bold: true }; rows.forEach(r => ws.addRow(r));
-  for (let i = 2; i <= 200; i++) {
-    ws.getCell("A" + i).dataValidation = { type: "list", allowBlank: true, formulae: ['"Plain,Image,Audio,Music,Video,MutedVideo"'] };
-    ws.getCell("H" + i).dataValidation = { type: "list", allowBlank: true, formulae: ['"A,B,C,D"'] };
+function extractTimeCell(cell) {
+  if (!cell) return "";
+  const v = cell.value;
+  if (v instanceof Date) {
+    const h = v.getUTCHours(), m = v.getUTCMinutes(), s = v.getUTCSeconds();
+    return s === 0 ? `${h}:${String(m).padStart(2, "0")}` : `${h * 60 + m}:${String(s).padStart(2, "0")}`;
   }
+  if (typeof v === "number") return String(Math.round(v));
+  return extractCellUrlOrText(cell);
+}
+function attachTimestamps(src, start, end) {
+  if (!src) return "";
+  if (src.includes("#")) return src;
+  if (start && end) return `${src}#${start}-${end}`;
+  if (start) return `${src}#${start}`;
+  if (end) return `${src}#0-${end}`;
+  return src;
+}
+function splitMediaSpecForExport(spec) {
+  if (!spec) return ["", "", ""];
+  const [src, hash = ""] = spec.split("#");
+  const [s = "", e = ""] = hash.split("-");
+  return [src.trim(), s.trim(), e.trim()];
+}
+
+async function exportMultiTabWorkbook(roundsArr, filename) {
+  const wb = new ExcelJS.Workbook(), L = ["A","B","C","D"];
+  roundsArr.forEach((r, idx) => {
+    const safeName = (r.name || `Round ${idx+1}`).replace(/[\[\]\*\?\/\\:]/g, "").slice(0, 31) || `Round ${idx+1}`;
+    const ws = wb.addWorksheet(safeName);
+    ws.addRow(["Mode", r.mode, "+Pts", r.points, "-Minus", r.minus, "Pass+", r.passPoints || 0, "Timer (s)", r.timer || 30]);
+    ws.getRow(1).font = { bold: true };
+    ws.addRow([]);
+    ws.addRow(["Media Type", "Media (File / YouTube)", "Start", "End", "Question", "Option A", "Option B", "Option C", "Option D", "Correct", "Answer", "Reveal Media", "Rev Start", "Rev End"]);
+    ws.getRow(3).font = { bold: true };
+    let prevScene = null;
+    r.questions.forEach(q => {
+      const [mSrc, mS, mE] = splitMediaSpecForExport(q.mediaFile);
+      const [rSrc, rS, rE] = splitMediaSpecForExport(q.revealMedia);
+      const blankMemory = r.mode === "memory" && q.sceneGroup && q.sceneGroup === prevScene;
+      prevScene = q.sceneGroup || null;
+      const sameRevSrc = rSrc && rSrc === mSrc;
+      ws.addRow([
+        blankMemory ? "" : (q.type || "Plain"),
+        blankMemory ? "" : mSrc,
+        blankMemory ? "" : mS,
+        blankMemory ? "" : mE,
+        q.q || "",
+        q.options?.[0] || "", q.options?.[1] || "", q.options?.[2] || "", q.options?.[3] || "",
+        q.options?.length && !q.options[0].includes("=") ? L[q.correctIndex || 0] : "",
+        q.answer || "",
+        sameRevSrc ? "" : rSrc,
+        rS, rE
+      ]);
+    });
+  });
   const buf = await wb.xlsx.writeBuffer();
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
-  a.download = "Malayalam_Trivia_Bank.xlsx"; a.click();
+  a.download = filename; a.click();
 }
-function downloadExcelTemplate() { buildExcelWorkbook([{ type: "Plain", category: "Movie", q: "Sample MCQ?", a: "Opt 1", b: "Opt 2", c: "Opt 3", d: "Opt 4", corr: "B", ans: "Opt 2", media: "", rev: "" }]); }
-function exportExcel() { const L = ["A","B","C","D"]; buildExcelWorkbook(QUESTION_BANK.map(q => ({ type: q.type || "Plain", category: q.category || "GK", q: q.q, a: q.options?.[0] || "", b: q.options?.[1] || "", c: q.options?.[2] || "", d: q.options?.[3] || "", corr: q.options?.length && !q.options[0].includes("=") ? L[q.correctIndex || 0] : "", ans: q.answer || "", media: q.mediaFile || "", rev: q.revealMedia || "" }))); }
+function downloadExcelTemplate() { exportMultiTabWorkbook(GAME_DATA.rounds, "Malayalam_Trivia_MultiTab_Template.xlsx"); }
+function exportExcel() { exportMultiTabWorkbook(GAME_DATA.rounds, "Malayalam_Trivia_Export.xlsx"); }
+
 async function importExcel(file) {
   if (!file) return;
   const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
-  const ws = wb.worksheets[0], L = { A: 0, B: 1, C: 2, D: 3 }, imported = [];
+  const L = { A: 0, B: 1, C: 2, D: 3 };
+
+  // Check if this is a Multi-Tab Workbook (any sheet has 'Mode' in A1)
+  const roundSheets = wb.worksheets.filter(ws => extractCellUrlOrText(ws.getCell("A1")).toLowerCase() === "mode");
+
+  if (roundSheets.length > 0) {
+    const newRounds = [], allQs = [];
+    roundSheets.forEach((ws, rIdx) => {
+      const mode = (extractCellUrlOrText(ws.getCell("B1")) || "pass").toLowerCase();
+      const points = parseInt(extractCellUrlOrText(ws.getCell("D1")), 10);
+      const minus = parseInt(extractCellUrlOrText(ws.getCell("F1")), 10);
+      const passPoints = parseInt(extractCellUrlOrText(ws.getCell("H1")), 10);
+      const timer = parseInt(extractCellUrlOrText(ws.getCell("J1")), 10);
+
+      // Locate header row (rows 2..5)
+      let hdrRowIdx = 3, cols = {};
+      for (let r = 2; r <= 5; r++) {
+        const row = ws.getRow(r), found = {};
+        row.eachCell((cell, colNum) => {
+          const h = extractCellUrlOrText(cell).toLowerCase();
+          if (h === "media type" || h === "type") found.type = colNum;
+          else if (h.startsWith("media")) found.media = colNum;
+          else if (h === "start") found.start = colNum;
+          else if (h === "end") found.end = colNum;
+          else if (h === "question") found.q = colNum;
+          else if (h.startsWith("part 1 q")) found.p1q = colNum;
+          else if (h.startsWith("part 1 a")) found.p1a = colNum;
+          else if (h.startsWith("part 2 q")) found.p2q = colNum;
+          else if (h.startsWith("part 2 a")) found.p2a = colNum;
+          else if (h === "option a" || h.startsWith("pair 1")) found.optA = colNum;
+          else if (h === "option b" || h.startsWith("pair 2")) found.optB = colNum;
+          else if (h === "option c" || h.startsWith("pair 3")) found.optC = colNum;
+          else if (h === "option d" || h.startsWith("pair 4")) found.optD = colNum;
+          else if (h.startsWith("correct")) found.corr = colNum;
+          else if (h === "answer" || h === "answer text") found.ans = colNum;
+          else if (h.startsWith("reveal")) found.rev = colNum;
+          else if (h === "rev start") found.revStart = colNum;
+          else if (h === "rev end") found.revEnd = colNum;
+        });
+        if (found.q || found.p1q) { hdrRowIdx = r; cols = found; break; }
+      }
+
+      const qs = [];
+      let memSceneGroup = 0, memSceneMedia = "", memSceneType = "Video";
+      ws.eachRow((row, rowNum) => {
+        if (rowNum <= hdrRowIdx) return;
+        let qText = cols.q ? extractCellUrlOrText(row.getCell(cols.q)) : "";
+        let ansText = cols.ans ? extractCellUrlOrText(row.getCell(cols.ans)) : "";
+        if (cols.p1q && cols.p2q) {
+          const p1q = extractCellUrlOrText(row.getCell(cols.p1q)), p2q = extractCellUrlOrText(row.getCell(cols.p2q));
+          const p1a = cols.p1a ? extractCellUrlOrText(row.getCell(cols.p1a)) : "", p2a = cols.p2a ? extractCellUrlOrText(row.getCell(cols.p2a)) : "";
+          if (p1q || p2q) qText = `${p1q} | ${p2q}`;
+          if (p1a || p2a) ansText = `${p1a} | ${p2a}`;
+        }
+        if (!qText) return;
+
+        const opts = [cols.optA, cols.optB, cols.optC, cols.optD].filter(Boolean).map(c => extractCellUrlOrText(row.getCell(c))).filter(Boolean);
+        let mType = cols.type ? extractCellUrlOrText(row.getCell(cols.type)) : "";
+        const rawMedia = cols.media ? extractCellUrlOrText(row.getCell(cols.media)) : "";
+        const mStart = cols.start ? extractTimeCell(row.getCell(cols.start)) : "";
+        const mEnd = cols.end ? extractTimeCell(row.getCell(cols.end)) : "";
+        let mediaFile = attachTimestamps(rawMedia, mStart, mEnd);
+
+        const rawRev = cols.rev ? extractCellUrlOrText(row.getCell(cols.rev)) : "";
+        const rStart = cols.revStart ? extractTimeCell(row.getCell(cols.revStart)) : "";
+        const rEnd = cols.revEnd ? extractTimeCell(row.getCell(cols.revEnd)) : "";
+        const revBase = rawRev || ((rStart || rEnd) ? rawMedia : "");
+        const revealMedia = attachTimestamps(revBase, rStart, rEnd);
+
+        let sceneGroup = null;
+        if (mode === "memory") {
+          if (mediaFile) { memSceneGroup++; memSceneMedia = mediaFile; memSceneType = mType || "Video"; }
+          else if (memSceneMedia) { mediaFile = memSceneMedia; mType = memSceneType; }
+          sceneGroup = memSceneGroup;
+        }
+
+        const qObj = {
+          id: `mt_${rIdx}_${rowNum}_${Date.now()}`,
+          type: mType || (mediaFile ? "Video" : "Plain"),
+          category: ws.name, q: qText, options: opts,
+          correctIndex: cols.corr ? (L[extractCellUrlOrText(row.getCell(cols.corr)).toUpperCase()] ?? 0) : 0,
+          answer: ansText, mediaFile, revealMedia, sceneGroup
+        };
+        qs.push(qObj); allQs.push(qObj);
+      });
+
+      if (qs.length > 0) {
+        newRounds.push({
+          name: ws.name, mode,
+          points: isNaN(points) ? 10 : points,
+          minus: isNaN(minus) ? 0 : minus,
+          passPoints: isNaN(passPoints) ? 0 : passPoints,
+          timer: isNaN(timer) ? (mode === "rapid" ? 60 : 30) : timer,
+          questions: qs
+        });
+      }
+    });
+
+    if (!newRounds.length) return alert("No questions found in the round tabs.");
+    QUESTION_BANK = allQs; GAME_DATA.rounds = newRounds;
+    selectRound(0); renderBuilder();
+    alert(`Imported ${allQs.length} questions across ${newRounds.length} rounds!`);
+    return;
+  }
+
+  // Fallback: Legacy Single-Sheet Importer
+  const ws = wb.worksheets[0], imported = [];
   ws.eachRow((row, idx) => {
     if (idx === 1) return;
     const qText = extractCellUrlOrText(row.getCell(3)); if (!qText) return;
@@ -1130,13 +1399,11 @@ async function importExcel(file) {
       revealMedia: extractCellUrlOrText(row.getCell(11))
     });
   });
-  QUESTION_BANK = imported;
-  if (!imported.length) return alert("No questions found. Put them on the first sheet, below the header row.");
+  if (!imported.length) return alert("No questions found.");
   QUESTION_BANK = imported; roundsFromCategories(); selectRound(0); renderBuilder();
   alert(`Imported ${imported.length} questions into ${GAME_DATA.rounds.length} rounds!`);
 }
 
-let bRoundIdx = 0;
 function roundsFromCategories() {
   const groups = new Map();
   QUESTION_BANK.forEach(q => { const k = String(q.category).trim(); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(q); });
@@ -1147,21 +1414,45 @@ function roundsFromCategories() {
     const [points, minus, passPoints] = { all: [10,5,0], pass: [10,5,5], memory: [10,5,5], buzzer: [10,5,0], double: [5,2,5], rapid: [2,0,0], anthakshari: [10,0,0], match: [5,0,0] }[mode];
     return { name, mode, points, minus, passPoints, timer: mode === "rapid" ? 60 : 30, questions };
   });
-  bRoundIdx = curRoundIdx = 0;
+  curRoundIdx = 0;
 }
 function openBuilder() { renderBuilder(); document.getElementById("builderModal").classList.remove("hidden"); }
 function closeBuilder() { document.getElementById("builderModal").classList.add("hidden"); }
+function updateRoundSetting(idx, field, val) {
+  const r = GAME_DATA.rounds[idx]; if (!r) return;
+  r[field] = field === "mode" ? val : (parseInt(val, 10) || 0);
+  saveHostState();
+  if (idx === curRoundIdx) { updateSplashRules(); syncHostRemotes(); }
+}
 function renderBuilder() {
   const esc = t => String(t).replace(/</g, "&lt;"), n = teamOrder.length;
+  const modes = ["all","pass","double","buzzer","rapid","anthakshari","memory","match"];
   document.getElementById("builderList").innerHTML = GAME_DATA.rounds.map((r, i) => {
     const c = r.questions.length, turns = ["pass","double","anthakshari","rapid","memory"].includes(r.mode);
-    return `<h4 style="color:var(--accent)">Round ${i+1}: ${esc(r.name)} (${r.mode}, ${c} questions${turns && n ? (c % n ? " ⚠️ uneven turns" : " ✅ fair") : ""})</h4>` +
-      r.questions.map((q, k) => `<div class="q-card"><span>${k+1}. ${esc(q.q)} ${q.mediaFile ? "🎬 " + esc(q.mediaFile) : ""}</span></div>`).join("");
+    const fairTxt = turns && n ? (c % n ? " ⚠️ uneven turns" : " ✅ fair") : "";
+    return `
+      <div class="round-cfg-bar">
+        <b style="color:var(--accent);margin-right:auto;">Round ${i+1}: ${esc(r.name)} (${c} Qs${fairTxt})</b>
+        <label>Mode <select onchange="updateRoundSetting(${i},'mode',this.value)">${modes.map(m => `<option value="${m}" ${r.mode===m?'selected':''}>${m}</option>`).join("")}</select></label>
+        <label>+Pts <input type="number" value="${r.points}" onchange="updateRoundSetting(${i},'points',this.value)" /></label>
+        <label>-Min <input type="number" value="${r.minus}" onchange="updateRoundSetting(${i},'minus',this.value)" /></label>
+        <label>Pass+ <input type="number" value="${r.passPoints||0}" onchange="updateRoundSetting(${i},'passPoints',this.value)" /></label>
+        <label>Sec <input type="number" value="${r.timer||30}" onchange="updateRoundSetting(${i},'timer',this.value)" /></label>
+      </div>` +
+      r.questions.map((q, k) => `<div class="q-card"><span>${k+1}. ${q.sceneGroup ? `<span class="scene-tag">Scene ${q.sceneGroup}</span>` : ""}${esc(q.q)} ${q.mediaFile ? "🎬 " + esc(q.mediaFile) : ""}</span></div>`).join("");
   }).join("");
 }
 
 /* ===================== MOBILE (TEAM REMOTE & HOST CONTROLLER) ===================== */
 let hostConn = null, myTeam = "", myRoom = "", joinMode = "player", myMatchPicks = [];
+let joinedOK = false, wantJoin = false, lastTry = 0;
+
+function setConnStatus(txt) {
+  const p = document.getElementById("pConnBadge"), h = document.getElementById("hrConnBadge");
+  if (p) p.textContent = txt;
+  if (h) h.textContent = txt;
+}
+
 function showJoin(mode) {
   joinMode = mode; role = mode;
   document.getElementById("landing").classList.add("hidden");
@@ -1176,20 +1467,27 @@ function connectMobile() {
   myTeam = document.getElementById("joinName").value.trim();
   if (!myRoom || (joinMode === "player" && !myTeam)) return alert("Fill in required fields.");
   document.getElementById("joinStatus").textContent = "Connecting...";
+  setConnStatus("🟡 Connecting...");
   wantJoin = true; lastTry = Date.now();
-  setTimeout(() => { if (!joinedOK) document.getElementById("joinStatus").textContent = "Still trying. Check the room code and that this device has internet."; }, 15000);
+  setTimeout(() => { if (!joinedOK) document.getElementById("joinStatus").textContent = "Still trying. Check the room code, or try connecting to the same Wi-Fi/hotspot as the TV."; }, 15000);
   peer = new Peer(PEER_CFG);
-  peer.on("error", e => document.getElementById("joinStatus").textContent = e.type === "peer-unavailable" ? "TV room not found. Check the code and that the TV shows ✅ online. Retrying…" : `Connection problem (${e.type}). Retrying…`);
+  peer.on("error", e => {
+    setConnStatus("🟡 Reconnecting...");
+    document.getElementById("joinStatus").textContent = e.type === "peer-unavailable" ? "TV room not found. Check the code and that the TV shows ✅ online. Retrying…" : `Connection problem (${e.type}). Retrying…`;
+  });
   peer.on("open", () => {
     hostConn = peer.connect("mq-" + myRoom);
     hostConn.on("open", () => {
+      setConnStatus("🟢 Connected");
       if (joinMode === "hostRemote") hostConn.send({ type: "hostRemoteJoin", pin: document.getElementById("joinPin").value });
       else hostConn.send({ type: "join", team: myTeam });
     });
+    hostConn.on("close", () => setConnStatus("🟡 Reconnecting..."));
+    hostConn.on("error", () => setConnStatus("🟡 Reconnecting..."));
     hostConn.on("data", handleMobileMsg);
   });
 }
-let joinedOK = false, wantJoin = false, lastTry = 0;
+
 function renderRemote(m) {
   const $ = id => document.getElementById(id);
   const sel = $("hrRoundSelect");
@@ -1225,15 +1523,15 @@ function renderRemote(m) {
 function reconnectMobile() {
   if (!wantJoin || hostConn?.open || Date.now() - lastTry < 8000) return;
   lastTry = Date.now();
+  setConnStatus("🟡 Reconnecting...");
   try { hostConn?.close(); peer?.destroy(); } catch {}
   connectMobile();
 }
 setInterval(reconnectMobile, 3000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) reconnectMobile(); });
 function handleMobileMsg(msg) {
-  if (msg.type === "joined" || msg.type === "hostRemoteOk") joinedOK = true;
-  if (msg.type === "pinError") wantJoin = false;
-  if (msg.type === "pinError") return alert("Wrong Host PIN!");
+  if (msg.type === "joined" || msg.type === "hostRemoteOk") { joinedOK = true; setConnStatus("🟢 Connected"); }
+  if (msg.type === "pinError") { wantJoin = false; return alert("Wrong Host PIN!"); }
   if (msg.type === "hostRemoteOk") { document.getElementById("joinCard").classList.add("hidden"); document.getElementById("hostRemoteGame").classList.remove("hidden"); return; }
   if (msg.type === "hostSync") return renderRemote(msg);
   if (msg.type === "joined") {
