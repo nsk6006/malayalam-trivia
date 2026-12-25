@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Malayalam Trivia Arena</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/5.18.1/mqtt.min.js" onerror="var s=document.createElement('script');s.src='https://unpkg.com/mqtt/dist/mqtt.min.js';document.head.appendChild(s);"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://www.youtube.com/iframe_api"></script>
@@ -606,18 +606,13 @@
 </div>
 
 <script>
-/* ===================== 5G-READY PEER CONFIG (STUN + TURN) ===================== */
-const PEER_CFG = {
-  config: {
-    iceServers: [
-      { urls: "stun:stun.l.google.com:19302" },
-      { urls: "stun:stun1.l.google.com:19302" },
-      { urls: "stun:stun2.l.google.com:19302" },
-      { urls: "stun:stun.cloudflare.com:3478" },
-      { urls: "turn:openrelay.metered.ca:443", username: "openrelayproject", credential: "openrelayproject" }
-    ]
-  }
-};
+/* ===================== ZERO-WEBRTC DUAL-BROKER MQTT (EMQX + HIVEMQ) ===================== */
+const MQTT_BROKERS = [
+  "wss://broker.emqx.io:8084/mqtt",
+  "wss://broker.hivemq.com:8884/mqtt"
+];
+const MQTT_NS = "mta26";
+let hostPeers = [], virtualConns = {}, mobileBrokerIdx = 0;
 
 const HOST_PIN = "1234";
 let QUESTION_BANK = [
@@ -891,30 +886,86 @@ function initHost(isRestore) {
   renderLeaderboard(); saveHostState();
 }
 
+function getVirtualConn(clientId, brokerClient) {
+  if (!virtualConns[clientId]) {
+    virtualConns[clientId] = {
+      id: clientId,
+      open: true,
+      broker: brokerClient,
+      send(payload) {
+        const b = this.broker?.connected ? this.broker : hostPeers.find(p => p?.connected);
+        if (b?.connected) {
+          b.publish(`${MQTT_NS}/${roomCode}/toClient/${clientId}`, JSON.stringify(payload), { qos: 0 });
+        }
+      }
+    };
+  }
+  virtualConns[clientId].open = true;
+  if (brokerClient) virtualConns[clientId].broker = brokerClient;
+  return virtualConns[clientId];
+}
+
 function startHostPeer(code) {
   document.getElementById("roomCodeDisplay").textContent = code;
   document.getElementById("qrCodeLabel").textContent = "Room: " + code;
   const joinUrl = window.location.href.split("?")[0] + "?room=" + code;
   document.getElementById("qrBox").innerHTML = "";
   new QRCode(document.getElementById("qrBox"), { text: joinUrl, width: 112, height: 112 });
-  if (peer) peer.destroy();
-  peer = new Peer("mq-" + code, PEER_CFG);
+  hostPeers.forEach(p => { try { p.end(true); } catch {} });
+  hostPeers = [];
   const status = t => document.getElementById("qrCodeLabel").textContent = `Room: ${code} ${t}`;
+  if (typeof mqtt === "undefined") {
+    status("⏳ loading net…");
+    return setTimeout(() => startHostPeer(code), 800);
+  }
   status("⏳ connecting…");
-  peer.on("open", () => status("✅ online"));
-  peer.on("error", e => status(`❌ ${e.type}`));
-  peer.on("connection", conn => {
-    conn.on("data", data => handleHostMessage(conn, data));
-    conn.on("close", () => {
-      Object.values(teams).forEach(t => { if (t.conn === conn) t.online = false; });
-      hostRemoteConns = hostRemoteConns.filter(c => c !== conn);
-      renderLeaderboard(); syncHostRemotes();
+  const updateOnline = () => {
+    const up = hostPeers.filter(p => p?.connected).length;
+    status(up > 0 ? "✅ online" : "🟡 reconnecting…");
+  };
+  MQTT_BROKERS.forEach((url, idx) => {
+    const cli = mqtt.connect(url, {
+      clientId: "mta_h_" + code + "_" + idx + "_" + Math.random().toString(36).slice(2, 6),
+      clean: true, keepalive: 25, reconnectPeriod: 3000, connectTimeout: 8000
+    });
+    hostPeers.push(cli);
+    cli.on("connect", () => {
+      cli.subscribe(`${MQTT_NS}/${code}/toHost`, { qos: 0 }, () => updateOnline());
+    });
+    cli.on("reconnect", updateOnline);
+    cli.on("offline", updateOnline);
+    cli.on("message", (topic, buf) => {
+      let pkt;
+      try { pkt = JSON.parse(buf.toString()); } catch { return; }
+      if (!pkt || !pkt.from || !pkt.msg) return;
+      const conn = getVirtualConn(pkt.from, cli);
+      const msg = pkt.msg;
+      if (msg.type === "ping") {
+        const k = (msg.team || "").trim().toLowerCase();
+        if (teams[k]) { teams[k].online = true; teams[k].lastSeen = Date.now(); teams[k].conn = conn; }
+        return;
+      }
+      if (msg.type === "leave") {
+        const k = (msg.team || "").trim().toLowerCase();
+        if (teams[k]) { teams[k].online = false; renderLeaderboard(); syncHostRemotes(); }
+        return;
+      }
+      if (msg.team) {
+        const k = msg.team.trim().toLowerCase();
+        if (teams[k]) { teams[k].lastSeen = Date.now(); teams[k].online = true; }
+      }
+      handleHostMessage(conn, msg);
     });
   });
-  peer.on("disconnected", () => { status("🟡 reconnecting…"); const p = peer; setTimeout(() => { if (p === peer && !p.destroyed) p.reconnect(); }, 1500); });
   if (window._hostKeepAlive) clearInterval(window._hostKeepAlive);
-  window._hostKeepAlive = setInterval(() => { if (peer && !peer.destroyed && peer.disconnected) peer.reconnect(); }, 10000);
-  peer.on("error", err => { if (err.type === "unavailable-id") setTimeout(() => startHostPeer(code), 2500); });
+  window._hostKeepAlive = setInterval(() => {
+    const now = Date.now();
+    let changed = false;
+    Object.values(teams).forEach(t => {
+      if (t.online && t.lastSeen && now - t.lastSeen > 45000) { t.online = false; changed = true; }
+    });
+    if (changed) { renderLeaderboard(); syncHostRemotes(); }
+  }, 15000);
 }
 
 
@@ -1190,14 +1241,14 @@ document.addEventListener("keydown", e => {
 function handleHostMessage(conn, msg) {
   if (msg.type === "hostRemoteJoin") {
     if (msg.pin !== HOST_PIN) return conn.send({ type: "pinError" });
-    hostRemoteConns.push(conn); conn.send({ type: "hostRemoteOk" }); syncHostRemotes(); return;
+    if (!hostRemoteConns.includes(conn)) hostRemoteConns.push(conn); conn.send({ type: "hostRemoteOk" }); syncHostRemotes(); return;
   }
   if (msg.type === "hostCmd") { execHostCmd(msg.cmd, msg.payload || {}); return; }
   if (msg.type === "join") {
     const raw = (msg.team || "").trim().slice(0, 20); if (!raw) return;
     const key = raw.toLowerCase();
-    if (!teams[key]) { teams[key] = { id: "t" + Date.now() + Math.floor(Math.random()*99), name: raw, score: 0, online: true, tabAlert: false, conn, stats: newTeamStats() }; teamOrder.push(key); }
-    else { teams[key].conn = conn; teams[key].online = true; teams[key].tabAlert = false; }
+    if (!teams[key]) { teams[key] = { id: "t" + Date.now() + Math.floor(Math.random()*99), name: raw, score: 0, online: true, lastSeen: Date.now(), tabAlert: false, conn, stats: newTeamStats() }; teamOrder.push(key); }
+    else { teams[key].conn = conn; teams[key].online = true; teams[key].lastSeen = Date.now(); teams[key].tabAlert = false; }
     conn.send({ type: "joined", team: teams[key].name, score: teams[key].score });
     if (curQIdx === -1) refreshBalancedRound();
     renderLeaderboard(); saveHostState(); syncHostRemotes();
@@ -2193,7 +2244,7 @@ function renderBuilder() {
 
 /* ===================== MOBILE (TEAM REMOTE & HOST CONTROLLER) ===================== */
 let hostConn = null, myTeam = "", myRoom = "", joinMode = "player", myMatchPicks = [];
-let joinedOK = false, wantJoin = false, lastTry = 0;
+let joinedOK = false, wantJoin = false, lastTry = 0, myClientId = "c_" + Math.random().toString(36).slice(2, 10);
 
 function setConnStatus(txt) {
   const p = document.getElementById("pConnBadge"), h = document.getElementById("hrConnBadge");
@@ -2209,31 +2260,64 @@ function showJoin(mode) {
   document.getElementById("joinNameWrap").classList.toggle("hidden", mode === "hostRemote");
   document.getElementById("joinPinWrap").classList.toggle("hidden", mode !== "hostRemote");
 }
-function connectMobile() {
-  AudioFX.init();
+function sendJoinHandshake() {
+  if (!hostConn?.open) return;
+  if (joinMode === "hostRemote") hostConn.send({ type: "hostRemoteJoin", pin: document.getElementById("joinPin").value });
+  else hostConn.send({ type: "join", team: myTeam });
+}
+function connectMobile(brokerIdx) {
+  try { AudioFX.init(); } catch {}
   myRoom = document.getElementById("joinCode").value.trim().toUpperCase();
   myTeam = document.getElementById("joinName").value.trim();
   if (!myRoom || (joinMode === "player" && !myTeam)) return alert("Fill in required fields.");
-  document.getElementById("joinStatus").textContent = "Connecting...";
+  if (typeof mqtt === "undefined") {
+    document.getElementById("joinStatus").textContent = "Loading connection library... retrying...";
+    return setTimeout(() => connectMobile(0), 900);
+  }
+  mobileBrokerIdx = typeof brokerIdx === "number" ? brokerIdx : 0;
+  const brokerUrl = MQTT_BROKERS[mobileBrokerIdx % MQTT_BROKERS.length];
+  document.getElementById("joinStatus").textContent = `Connecting to room ${myRoom} (Server ${mobileBrokerIdx + 1})...`;
   setConnStatus("🟡 Connecting...");
-  wantJoin = true; lastTry = Date.now();
-  setTimeout(() => { if (!joinedOK) document.getElementById("joinStatus").textContent = "Still trying. Check the room code, or try connecting to the same Wi-Fi/hotspot as the TV."; }, 15000);
-  peer = new Peer(PEER_CFG);
-  peer.on("error", e => {
-    setConnStatus("🟡 Reconnecting...");
-    document.getElementById("joinStatus").textContent = e.type === "peer-unavailable" ? "TV room not found. Check the code and that the TV shows ✅ online. Retrying…" : `Connection problem (${e.type}). Retrying…`;
+  wantJoin = true; joinedOK = false; lastTry = Date.now();
+  if (peer) { try { peer.end(true); } catch {} }
+  const thisPeer = peer = mqtt.connect(brokerUrl, {
+    clientId: "mta_" + myClientId + "_" + Math.random().toString(36).slice(2, 5),
+    clean: true, keepalive: 20, reconnectPeriod: 3000, connectTimeout: 6000
   });
-  peer.on("open", () => {
-    hostConn = peer.connect("mq-" + myRoom, { reliable: true, serialization: "json" });
-    hostConn.on("open", () => {
+  thisPeer.on("connect", () => {
+    if (thisPeer !== peer) return;
+    const myTopic = `${MQTT_NS}/${myRoom}/toClient/${myClientId}`;
+    thisPeer.subscribe(myTopic, { qos: 0 }, () => {
+      hostConn = {
+        open: true,
+        send(msg) {
+          if (thisPeer?.connected) thisPeer.publish(`${MQTT_NS}/${myRoom}/toHost`, JSON.stringify({ from: myClientId, msg }), { qos: 0 });
+        }
+      };
       setConnStatus("🟢 Connected");
-      if (joinMode === "hostRemote") hostConn.send({ type: "hostRemoteJoin", pin: document.getElementById("joinPin").value });
-      else hostConn.send({ type: "join", team: myTeam });
+      document.getElementById("joinStatus").textContent = `Connected! Waiting for TV room ${myRoom}...`;
+      sendJoinHandshake();
     });
-    hostConn.on("close", () => setConnStatus("🟡 Reconnecting..."));
-    hostConn.on("error", () => setConnStatus("🟡 Reconnecting..."));
-    hostConn.on("data", handleMobileMsg);
   });
+  thisPeer.on("message", (topic, buf) => {
+    if (thisPeer !== peer) return;
+    try { handleMobileMsg(JSON.parse(buf.toString())); } catch {}
+  });
+  thisPeer.on("reconnect", () => { if (thisPeer === peer && hostConn) { hostConn.open = false; setConnStatus("🟡 Reconnecting..."); } });
+  thisPeer.on("offline", () => { if (thisPeer === peer && hostConn) { hostConn.open = false; setConnStatus("🟡 Reconnecting..."); } });
+  thisPeer.on("error", () => { if (thisPeer === peer) setConnStatus("🟡 Reconnecting..."); });
+
+  // Auto-fallback to Server 2 (HiveMQ) if Server 1 (EMQX) doesn't connect in 4.5s
+  setTimeout(() => {
+    if (thisPeer === peer && !thisPeer.connected && !joinedOK && mobileBrokerIdx === 0) {
+      connectMobile(1);
+    }
+  }, 4500);
+  setTimeout(() => {
+    if (thisPeer === peer && !joinedOK) {
+      document.getElementById("joinStatus").textContent = "Still waiting — check that the Room Code matches the TV and the TV shows ✅ online.";
+    }
+  }, 11000);
 }
 
 function renderRemote(m) {
@@ -2318,27 +2402,20 @@ function renderRemote(m) {
   $("hrTeamsList").innerHTML = m.teams.length ? m.teams.map(t => `<div class="sub-row"><span><span class="status-dot ${t.online ? "dot-on" : "dot-off"}"></span><b>${t.name}</b> <b style="color:var(--accent)">${t.score}</b>${t.tabAlert ? `<span class="cheat-badge" onclick="sendHostCmd('clearTab',{teamId:'${t.id}'})">⚠️ TAB</span>` : ""}</span><div>${[5,-5].map(d => `<button class="btn-ghost" style="padding:4px 10px" onclick="sendHostCmd('manualAdj',{teamId:'${t.id}',delta:${d}})">${d > 0 ? "+" : ""}${d}</button>`).join(" ")}</div></div>`).join("") : "No teams yet.";
 }
 function reconnectMobile() {
-  if (!wantJoin || hostConn?.open || Date.now() - lastTry < 12000) return;
-  lastTry = Date.now();
-  setConnStatus("🟡 Reconnecting...");
-  if (peer && !peer.destroyed && peer.open) {
-    try { hostConn?.close(); } catch {}
-    hostConn = peer.connect("mq-" + myRoom, { reliable: true, serialization: "json" });
-    hostConn.on("open", () => {
-      setConnStatus("🟢 Connected");
-      if (joinMode === "hostRemote") hostConn.send({ type: "hostRemoteJoin", pin: document.getElementById("joinPin").value });
-      else hostConn.send({ type: "join", team: myTeam });
-    });
-    hostConn.on("close", () => setConnStatus("🟡 Reconnecting..."));
-    hostConn.on("error", () => setConnStatus("🟡 Reconnecting..."));
-    hostConn.on("data", handleMobileMsg);
+  if (!wantJoin) return;
+  if (peer?.connected && hostConn?.open) {
+    if (!joinedOK) sendJoinHandshake();
+    else if (joinMode === "player") hostConn.send({ type: "ping", team: myTeam });
     return;
   }
-  try { hostConn?.close(); peer?.destroy(); } catch {}
-  connectMobile();
+  if (peer && !peer.connected) {
+    setConnStatus("🟡 Reconnecting...");
+    try { peer.reconnect(); } catch {}
+  }
 }
-setInterval(reconnectMobile, 3000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) reconnectMobile(); });
+setInterval(reconnectMobile, 4000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && wantJoin) reconnectMobile(); });
+window.addEventListener("beforeunload", () => { if (joinMode === "player" && hostConn?.open) hostConn.send({ type: "leave", team: myTeam }); });
 function handleMobileMsg(msg) {
   if (msg.type === "joined" || msg.type === "hostRemoteOk") { joinedOK = true; setConnStatus("🟢 Connected"); }
   if (msg.type === "pinError") { wantJoin = false; return alert("Wrong Host PIN!"); }
